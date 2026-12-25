@@ -18,3 +18,4 @@ Performant Circuit Breaker is in development and not yet released.
 = 0.1.0 =
 * In development.
 * Records the calling plugin's folder name for a host when a call to it fails or the host is first seen.
+* Fixes a race where two requests could both take over the same expired trial lock.

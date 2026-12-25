@@ -142,11 +142,28 @@ final class Store {
 		if ( add_option( $name, $expiry, '', false ) ) {
 			return true;
 		}
-		if ( (int) get_option( $name, 0 ) > $now ) {
+		$stale = get_option( $name, 0 );
+		if ( (int) $stale > $now ) {
 			return false;
 		}
-		delete_option( $name );
-		return (bool) add_option( $name, $expiry, '', false );
+		return $this->take_over_expired( $name, (string) $stale, $expiry );
+	}
+
+	/**
+	 * Replace the expired lock only if it still holds the value we read, so a
+	 * second caller that read the same stale value cannot also take it.
+	 *
+	 * @param string $name  Option name.
+	 * @param string $stale The expired value read a moment ago.
+	 * @param int    $expiry New expiry timestamp.
+	 * @return bool True when this caller now holds the lock.
+	 */
+	private function take_over_expired( string $name, string $stale, int $expiry ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- An atomic compare-and-set; the options API cannot express it.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $expiry, $name, $stale ) );
+		wp_cache_delete( $name, 'options' );
+		return 1 === $wpdb->rows_affected;
 	}
 
 	/**
