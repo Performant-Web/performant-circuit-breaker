@@ -30,7 +30,22 @@ final class Normaliser {
 		// IPv6 literals come back bracketed; the trailing dot is the DNS root and is not part of the name.
 		$host = rtrim( trim( $host, '[]' ), '.' );
 
-		return '' === $host ? null : mb_strtolower( $host );
+		return '' === $host ? null : self::lower_case( $host );
+	}
+
+	/**
+	 * ASCII hosts use strtolower(), which needs no extension. mbstring is optional here, so an IDN host
+	 * without it is kept as received rather than failing.
+	 *
+	 * @param string $host Host name.
+	 * @return string
+	 */
+	private static function lower_case( string $host ): string {
+		if ( ! preg_match( '/[^\x00-\x7F]/', $host ) ) {
+			return strtolower( $host );
+		}
+
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $host ) : $host;
 	}
 
 	/**
@@ -87,6 +102,7 @@ final class Normaliser {
 		if ( false !== filter_var( $host, FILTER_VALIDATE_IP ) ) {
 			return true;
 		}
+		// strlen() counts bytes, so an IDN host is measured in UTF-8 bytes against the limit: the stricter reading.
 		if ( strlen( $host ) > self::MAX_HOST_LENGTH ) {
 			return false;
 		}

@@ -28,6 +28,10 @@ class NormaliserTest extends WP_UnitTestCase {
 		$this->assertSame( '::1', Normaliser::from_url( 'http://[::1]:8080/' ) );
 	}
 
+	public function test_from_url_lower_cases_ascii_hosts() {
+		$this->assertSame( 'api.example.test', Normaliser::from_url( 'https://API.Example.TEST/' ) );
+	}
+
 	public function test_from_url_keeps_idn_hosts_as_received() {
 		$this->assertSame( 'bücher.example', Normaliser::from_url( 'https://bücher.example/' ) );
 		$this->assertSame( 'xn--bcher-kva.example', Normaliser::from_url( 'https://xn--bcher-kva.example/' ) );
@@ -48,6 +52,13 @@ class NormaliserTest extends WP_UnitTestCase {
 		$this->assertSame( 'licence.example.test', Normaliser::from_input( 'LICENCE.example.test.' ) );
 	}
 
+	public function test_from_input_accepts_a_host_of_exactly_253_characters() {
+		$host = str_repeat( 'a.', 126 ) . 'a';
+
+		$this->assertSame( 253, strlen( $host ) );
+		$this->assertSame( $host, Normaliser::from_input( $host ) );
+	}
+
 	public function test_from_input_accepts_ip_addresses() {
 		$this->assertSame( '203.0.113.5', Normaliser::from_input( '203.0.113.5' ) );
 		$this->assertSame( '::1', Normaliser::from_input( '[::1]' ) );
@@ -57,6 +68,8 @@ class NormaliserTest extends WP_UnitTestCase {
 		$this->assertNull( Normaliser::from_input( 'bad host' ) );
 		$this->assertNull( Normaliser::from_input( 'a_b.test' ) );
 		$this->assertNull( Normaliser::from_input( str_repeat( 'a', 254 ) ) );
+		// 255 characters made only of valid 1-character labels: only the 253-character total limit rejects it.
+		$this->assertNull( Normaliser::from_input( str_repeat( 'a.', 127 ) . 'a' ) );
 		$this->assertNull( Normaliser::from_input( str_repeat( 'a', 64 ) . '.test' ) );
 		$this->assertNull( Normaliser::from_input( '' ) );
 	}
