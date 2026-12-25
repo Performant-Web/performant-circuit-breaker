@@ -49,3 +49,8 @@ require $perfbreaker_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+// The test lab: a scripted HTTP host, a test clock and a query counter (SPEC §12).
+require_once __DIR__ . '/Lab/HttpLab.php';
+require_once __DIR__ . '/Lab/TestClock.php';
+require_once __DIR__ . '/Lab/QueryCounter.php';
