@@ -33,10 +33,10 @@ class StoreTest extends WP_UnitTestCase {
 		$store = new Store();
 		$store->put( 'a.test', array( 'state' => 'open' ) );
 		$store->put( 'b.test', array( 'state' => 'closed' ) );
-		$writes = 0;
+		$writes = array();
 		$count  = function ( $query ) use ( &$writes ) {
 			if ( preg_match( '/^\s*(INSERT|UPDATE)/i', $query ) ) {
-				++$writes;
+				$writes[] = $query;
 			}
 			return $query;
 		};
@@ -44,7 +44,8 @@ class StoreTest extends WP_UnitTestCase {
 		$store->persist();
 		$store->persist();
 		remove_filter( 'query', $count );
-		$this->assertSame( 1, $writes );
+		$this->assertCount( 1, $writes );
+		$this->assertMatchesRegularExpression( "/(VALUES \(|option_name`?\s*=\s*)'perfbreaker_hosts'/", $writes[0] );
 		$sql      = $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Store::OPTION );
 		$autoload = $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Test reads the autoload flag.
 		$this->assertContains( $autoload, array( 'on', 'yes', 'auto' ) );

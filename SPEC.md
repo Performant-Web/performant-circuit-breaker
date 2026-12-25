@@ -208,7 +208,7 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Mode (off, all, chosen) and chosen hosts | option, autoload off | off | yes |
 | Owner's never-block list | option, autoload off | empty | yes |
 | Per-host state (state, counts, last error text, next trial time, calling plugin) | one option holding all hosts, autoload **yes**, capped at 200 hosts (oldest idle dropped) | none | yes |
-| Trial lock | transient with the option fallback; expires in 30 seconds | none | yes |
+| Trial lock | `wp_cache_add` key `lock_<md5 of host>` in group `perfbreaker` with a persistent object cache, else option `perfbreaker_lock_<md5 of host>` (autoload off), taken with `add_option`; an expired one is taken over by a conditional update; expires in 30 seconds | none | yes |
 | Trip log | custom table via C6, 1,000 rows, 30 days | none | yes, unless "keep data" |
 | Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
 | "Keep data" (`perfbreaker_keep_data`) | option, autoload off | off | yes, unless "keep data" |
