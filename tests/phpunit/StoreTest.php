@@ -92,4 +92,25 @@ class StoreTest extends WP_UnitTestCase {
 		update_option( Store::OPTION, 'garbage', true );
 		$this->assertSame( array(), ( new Store() )->all() );
 	}
+
+	public function test_persist_makes_exactly_one_write_when_changed_and_none_otherwise() {
+		update_option( Store::OPTION, array(), true );
+		$writes = 0;
+		$count  = function ( $query ) use ( &$writes ) {
+			if ( preg_match( '/^\s*(INSERT|UPDATE)/i', $query ) ) {
+				++$writes;
+			}
+			return $query;
+		};
+		add_filter( 'query', $count );
+		$store = new Store();
+		$store->get( 'a.test' );
+		$store->persist();
+		$this->assertSame( 0, $writes, 'No write when nothing changed.' );
+		$store->put( 'a.test', Store::fresh_record() );
+		$store->persist();
+		$store->persist();
+		remove_filter( 'query', $count );
+		$this->assertSame( 1, $writes, 'One write for a change.' );
+	}
 }
