@@ -68,6 +68,30 @@ class GateTest extends GateTestCase {
 		}
 	}
 
+	/**
+	 * A redirect is gated by the host of the URL the call was made to, the first host: a closed final host
+	 * is not blocked because the first host is open.
+	 */
+	public function test_a_call_to_a_closed_host_passes_while_the_first_host_is_open() {
+		$this->set_mode( 'all' );
+		$this->trip( 'a.example.test' );
+
+		$final = wp_remote_get( 'https://b.example.test/' );
+
+		$this->assertFalse( is_wp_error( $final ) && 'perfbreaker_open' === $final->get_error_code() );
+		$this->assertSame( 1, $this->lab->calls( 'b.example.test' ) );
+	}
+
+	public function test_a_call_to_the_open_first_host_is_blocked_in_mode_all() {
+		$this->set_mode( 'all' );
+		$this->trip( 'a.example.test' );
+
+		$first = wp_remote_get( 'https://a.example.test/' );
+
+		$this->assertSame( 'perfbreaker_open', $first->get_error_code() );
+		$this->assertSame( 5, $this->lab->calls( 'a.example.test' ) );
+	}
+
 	public function test_a_closed_host_adds_no_queries() {
 		$this->set_mode( 'all' );
 		wp_remote_get( 'https://' . self::HOST . '/x' );

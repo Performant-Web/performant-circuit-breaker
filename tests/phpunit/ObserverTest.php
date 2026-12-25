@@ -92,6 +92,53 @@ class ObserverTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->store->all() );
 	}
 
+	/**
+	 * Core fires http_api_debug once per call, with the first URL, even when the call was redirected to
+	 * another host. So a redirect is the first host's call: only that host is recorded.
+	 */
+	public function test_five_timeouts_on_a_redirect_open_the_first_host_and_record_nothing_for_the_final_one() {
+		$error = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+		for ( $i = 0; $i < 5; $i++ ) {
+			$this->observe_redirect( $error );
+		}
+
+		$this->assertSame( 'open', $this->store->get( 'a.example.test' )['state'] );
+		$this->assertArrayNotHasKey( 'b.example.test', $this->store->all() );
+	}
+
+	public function test_a_200_on_a_redirect_resets_the_first_hosts_failure_count() {
+		$error = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+		for ( $i = 0; $i < 4; $i++ ) {
+			$this->observe_redirect( $error );
+		}
+		$this->assertCount( 4, $this->store->get( 'a.example.test' )['failures'] );
+
+		$this->observe_redirect( array( 'response' => array( 'code' => 200 ) ) );
+
+		$this->assertSame( array(), $this->store->get( 'a.example.test' )['failures'] );
+		$this->assertSame( 'closed', $this->store->get( 'a.example.test' )['state'] );
+		$this->assertArrayNotHasKey( 'b.example.test', $this->store->all() );
+	}
+
+	/**
+	 * Reports one finished call as core does after a call that was redirected from a.example.test to
+	 * b.example.test. Core does not follow redirects under the lab, so the response is passed in directly.
+	 *
+	 * @param mixed $response WP_Error or response array: the final host's answer.
+	 */
+	private function observe_redirect( $response ): void {
+		$this->observer->observe(
+			$response,
+			'response',
+			'WpOrg\\Requests\\Requests',
+			array(
+				'timeout'     => 5,
+				'redirection' => 5,
+			),
+			'https://a.example.test/x'
+		);
+	}
+
 	public function test_404s_leave_the_host_closed_with_no_failures() {
 		$this->lab->script( 'api.example.test', array( 404 ) );
 		for ( $i = 0; $i < 5; $i++ ) {

@@ -308,7 +308,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 2. **Answered:** a test (`GateTest::test_cron_spawn_and_rest_loopback_reach_the_lab_when_the_home_host_is_open`, `RecoveryTest`) proves that, with the site's own host's record open in mode `all`, WP-Cron's spawn and the REST loopback each reach `pre_http_request` and pass as the site's own address, and that a filter on `http_request_args` at priority 999 cannot lengthen a trial: the Gate sets the timeout at `PHP_INT_MAX`.
 3. Resolved in #22: `Caller\Resolver` runs only when a call fails or a host is seen for the first time, so a call to a known healthy host walks no stack and writes nothing. The §10 gate is met by that rule; the stack walk itself has not been timed. Developer.
 4. **Answered:** `DefaultsTest` drills a dead host, a flaky host at 5 s and at 1 s intervals, a slow trickle and a 4xx storm with the defaults; only the dead host trips. The defaults stay "proposed, not measured" for real traffic.
-5. How a redirect that leaves the host is attributed. Developer.
+5. **Answered:** a redirect is counted against the first host only; the host it led to is not recorded (`ObserverTest`, `GateTest`). If `a.example.test` redirects to `b.example.test` and `b` times out, `a` can trip. That is correct for the site: calls to `a` are what hang.
 
 ## 16. Sources
 
