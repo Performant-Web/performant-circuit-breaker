@@ -216,7 +216,7 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 
 State is an option, not a transient or object-cache entry, so it survives without a persistent object cache. The option is autoloaded so a page that makes an outside call reads state in the same query WordPress already runs (0 added queries). It is written once at shutdown, and only when something changed.
 
-- **Hooks:** `pre_http_request` (priority 1), `http_api_debug`, `shutdown`; filters `perfbreaker_protected_hosts`, `perfbreaker_thresholds`.
+- **Hooks:** `pre_http_request` (priority 1), `http_api_debug`, `shutdown`; filters `perfbreaker_protected_hosts`, `perfbreaker_thresholds`, `perfbreaker_log_limits` (`days` 1–365, default 30; `rows` 100–10,000, default 1,000).
 - **REST:** `POST /performant-circuit-breaker/v1/hosts/<host>/try` and `/reset`, `POST /settings`; capability `manage_options`, nonce, schema-validated; host sanitised by Normaliser.
 - **Admin UI:** one submenu under Tools; native list table; empty, loading and error states; a plain notice "Calls made with raw cURL, SDKs with their own client, or from the browser are not seen"; each row's cause and fix with a link to the matching guide on performantweb.com.
 
