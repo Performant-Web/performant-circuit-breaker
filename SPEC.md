@@ -287,7 +287,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 
 1. Payment hosts: fetch each gateway's documentation (the table in §9) and write the exact host names, live and sandbox, with the date read. Developer, before v0.1 ships.
 2. Verify with a test site that `http_api_debug` and `pre_http_request` see WP-Cron's spawn request and Site Health's calls as the research assumes, and that a plugin setting its own timeout after `http_request_args` cannot lengthen a trial. Developer.
-3. Confirm the call-stack cost of `Caller\Resolver` is within the §10 budget; if not, resolve the plugin only when a host first trips. Developer.
+3. Resolved in #22: `Caller\Resolver` runs only when a call fails or a host is seen for the first time, so a call to a known healthy host walks no stack and writes nothing. The §10 gate is met by that rule; the stack walk itself has not been timed. Developer.
 4. Test the §9 defaults (5 failures in 60 seconds, 5 minute pause) against a drill with a flaky host and a dead host; change a default if the test shows false trips. Developer.
 5. How a redirect that leaves the host is attributed. Developer.
 
