@@ -54,3 +54,6 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once __DIR__ . '/Lab/HttpLab.php';
 require_once __DIR__ . '/Lab/TestClock.php';
 require_once __DIR__ . '/Lab/QueryCounter.php';
+
+// The shared base of the Lifecycle tests (real tables, cleaned up after each test).
+require_once __DIR__ . '/LifecycleTestCase.php';

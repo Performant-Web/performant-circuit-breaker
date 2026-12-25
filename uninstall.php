@@ -1,6 +1,7 @@
 <?php
 /**
- * Uninstall. Nothing is stored yet; each component that stores data adds its cleanup here (SPEC §14).
+ * Uninstall: removes our options, transients and the log table on every site, keeping the log table
+ * (with its version and the keep flag) when "keep data" is on (SPEC §14, §9 Data).
  *
  * @package Performant\CircuitBreaker
  */
@@ -10,3 +11,6 @@
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/src/Lifecycle.php';
+Performant\CircuitBreaker\Lifecycle::uninstall();

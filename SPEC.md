@@ -210,6 +210,8 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Per-host state (state, counts, last error text, next trial time, calling plugin) | one option holding all hosts, autoload **yes**, capped at 200 hosts (oldest idle dropped) | none | yes |
 | Trial lock | transient with the option fallback; expires in 30 seconds | none | yes |
 | Trip log | custom table via C6, 1,000 rows, 30 days | none | yes, unless "keep data" |
+| Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
+| "Keep data" (`perfbreaker_keep_data`) | option, autoload off | off | yes, unless "keep data" |
 | Early-loader file | `mu-plugins/performant-circuit-breaker-loader.php` | not written | yes, if we wrote it |
 
 State is an option, not a transient or object-cache entry, so it survives without a persistent object cache. The option is autoloaded so a page that makes an outside call reads state in the same query WordPress already runs (0 added queries). It is written once at shutdown, and only when something changed.
@@ -278,9 +280,9 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 
 ## 14. Install, upgrade, deactivate, uninstall
 
-- **Install:** creates the log table (verified; failure shows on our screen), sets mode "off". Starts watching at once.
-- **Upgrade:** versioned, idempotent migrations, tested from every released version.
-- **Deactivate:** stops watching and blocking at once; every blocked host is released; the early-loader file is left in place but does nothing (it loads nothing when the plugin is inactive); data is kept.
+- **Install:** creates the log table `{prefix}perfbreaker_log` (verified with `SHOW TABLES`; failure shows on our screen and leaves the schema version unchanged so the next admin page load tries again), sets mode "off". No notice and no cron event. Starts watching at once. On a network, network activation installs on each site and a new site gets it when created; a deleted site's table is dropped with it.
+- **Upgrade:** versioned, idempotent migrations (`perfbreaker_db_version`), run at activation and on `admin_init` when the stored version is older, tested from every released version.
+- **Deactivate:** stops watching and blocking at once; every blocked host is released (each fires `perfbreaker_transition` with `released`; trial locks are removed); the early-loader file is left in place but does nothing (it loads nothing when the plugin is inactive); data is kept.
 - **Uninstall:** removes options, table, transients and the early-loader file we wrote, unless "keep data" is ticked.
 
 ## 15. Open questions
