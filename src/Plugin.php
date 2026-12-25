@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker;
 
+use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
 use Performant\CircuitBreaker\State\Store;
@@ -43,6 +44,23 @@ final class Plugin {
 	 * @var Gate|null
 	 */
 	private static ?Gate $gate = null;
+
+	/**
+	 * The trip log.
+	 *
+	 * @var Trips|null
+	 */
+	private static ?Trips $trips = null;
+
+	/**
+	 * The trip log.
+	 */
+	public static function trips(): Trips {
+		if ( null === self::$trips ) {
+			self::$trips = new Trips();
+		}
+		return self::$trips;
+	}
 
 	/**
 	 * The request gate.
@@ -84,6 +102,7 @@ final class Plugin {
 		self::$booted = true;
 
 		add_action( 'shutdown', array( self::store(), 'persist' ) );
+		self::trips()->register();
 		self::gate()->register();
 		self::observer()->register();
 		Lifecycle::register();
