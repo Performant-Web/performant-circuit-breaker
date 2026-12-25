@@ -25,3 +25,4 @@ Yes. `wp circuit-breaker list [--format=<table|json|csv|yaml|count>]` prints the
 * In development.
 * Records the calling plugin's folder name for a host when a call to it fails or the host is first seen.
 * Fixes a race where two requests could both take over the same expired trial lock.
+* Pauses calls to a failing host when blocking is switched on, and tries it again after the pause.

@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Tests;
 
+use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\QueryCounter;
 use WP_Error;
 
@@ -84,15 +85,32 @@ class GateTest extends GateTestCase {
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
 	}
 
-	public function test_cron_spawn_and_rest_loopback_reach_the_lab_when_open() {
+	public function test_cron_spawn_and_rest_loopback_reach_the_lab_when_the_home_host_is_open() {
 		$this->set_mode( 'all' );
 		$home = wp_parse_url( home_url(), PHP_URL_HOST );
-		$this->trip( $home );
+		// Written directly: the Observer ignores the site's own host, so trip() would never open it.
+		$this->store->put(
+			$home,
+			array_merge(
+				Store::fresh_record(),
+				array(
+					'state'         => 'open',
+					'next_trial_at' => ( $this->clock )() + HOUR_IN_SECONDS,
+				)
+			)
+		);
+		// Core's spawn returns early when the cron lock is held or no job is due, so clear the lock and add one due job.
+		delete_transient( 'doing_cron' );
+		wp_schedule_single_event( time() - MINUTE_IN_SECONDS, 'perfbreaker_test_due' );
+		$before = $this->lab->calls( $home );
 
 		spawn_cron( time() + 1000 );
-		wp_remote_get( home_url( '/wp-json/' ) );
+		$after_spawn = $this->lab->calls( $home );
+		$rest        = wp_remote_get( home_url( '/wp-json/' ) );
 
-		$this->assertGreaterThan( 5, $this->lab->calls( $home ) );
+		$this->assertSame( $before + 1, $after_spawn, 'WP-Cron spawn should reach the lab' );
+		$this->assertSame( $after_spawn + 1, $this->lab->calls( $home ), 'REST loopback should reach the lab' );
+		$this->assertFalse( is_wp_error( $rest ) && 'perfbreaker_open' === $rest->get_error_code() );
 	}
 
 	public function test_an_earlier_answer_comes_back_unchanged() {
