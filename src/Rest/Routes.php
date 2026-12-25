@@ -114,6 +114,16 @@ final class Routes {
 		if ( is_wp_error( $host ) ) {
 			return $host;
 		}
+		return new WP_REST_Response( array( 'row' => self::reset_host( $host ) ) );
+	}
+
+	/**
+	 * Closes a known host's circuit and fires perfbreaker_transition `reset`. Shared with WP-CLI.
+	 *
+	 * @param string $host Normalised host.
+	 * @return array<string, mixed> The host's new row.
+	 */
+	public static function reset_host( string $host ): array {
 		$store                   = Plugin::store();
 		$record                  = $store->get( $host );
 		$record['state']         = 'closed';
@@ -126,7 +136,7 @@ final class Routes {
 
 		do_action( 'perfbreaker_transition', $host, 'reset', $record );
 
-		return new WP_REST_Response( array( 'row' => $this->row( $host ) ) );
+		return HostRow::from_record( $host, $record );
 	}
 
 	/**
@@ -178,7 +188,17 @@ final class Routes {
 	 * @return string|WP_Error
 	 */
 	private function known_host( WP_REST_Request $request ) {
-		$host = (string) $request['host'];
+		return self::known_host_name( (string) $request['host'] );
+	}
+
+	/**
+	 * A typed host when valid and known; otherwise the error. Shared with WP-CLI.
+	 *
+	 * @param string $input Host as typed or already normalised.
+	 * @return string|WP_Error
+	 */
+	public static function known_host_name( string $input ) {
+		$host = Normaliser::from_input( $input ) ?? '';
 		if ( '' === $host ) {
 			return new WP_Error( 'perfbreaker_invalid_host', __( 'That is not a valid host name.', 'performant-circuit-breaker' ), array( 'status' => 400 ) );
 		}

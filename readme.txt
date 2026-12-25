@@ -13,6 +13,12 @@ When a service your site calls is slow or down, stop calling it for a while, fai
 
 Performant Circuit Breaker is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= Can I use WP-CLI? =
+
+Yes. `wp circuit-breaker list [--format=<table|json|csv|yaml|count>]` prints the hosts and their states, as the screen does. `wp circuit-breaker try <host>` makes one trial call. `wp circuit-breaker reset <host>` closes a host's circuit. `wp circuit-breaker mode [<off|all|chosen>] [--hosts=<a,b>]` shows or sets the blocking mode. On multisite, use `--url` to pick the site.
+
 == Changelog ==
 
 = 0.1.0 =
