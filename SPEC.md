@@ -7,7 +7,7 @@
 | Slug | `performant-circuit-breaker` (free on WordPress.org: not confirmed, the plugin URL redirected to search when checked 2026-12-24; recheck before submission) |
 | Status | approved 2026-12-24 |
 | Category | site-health-performance |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-25 (v0.2 F12 added) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-circuit-breaker.md` (figures of 2026-12-24) |
 | Prefix | `perfbreaker_` (options, hooks, tables); namespace `Performant\CircuitBreaker`; REST `performant-circuit-breaker/v1`; CLI `wp circuit-breaker` |
@@ -155,6 +155,15 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
    - [ ] Given `wp circuit-breaker try <host>` or `reset <host>` or `mode <off|all|chosen>`, then it does what the screen does.
 11. **F11. A drill.** With a test filter that makes a host fail, then recover.
    - [ ] Given the host fails and later recovers, then the log shows tripped, trial, closed, in order.
+12. **F12. Request log (v0.2).** Tools → Circuit Breaker → tab "Request log". Lists outside calls, not their content.
+   - [ ] Given a plugin calls `https://api.example.test/x?key=SECRET`, then the tab shows one row: host `api.example.test`, calling plugin (as F5), time, duration in milliseconds, and the result (HTTP status code, or timeout, connection, DNS or TLS). Nothing stored or shown contains `SECRET` or `/x`.
+   - [ ] Given a call blocked by an Open host, then its row's result says "Blocked, no network call" and its duration is shown as "–".
+   - [ ] Given a request that makes no outside call, then it writes no row (F8).
+   - [ ] Given a request that makes three outside calls, then three rows are written together in one batch at shutdown.
+   - [ ] Given rows older than the day limit or beyond the row limit (the trip log's limits, §9), then the oldest rows are removed.
+   - [ ] Given no calls recorded yet, then the empty state says that outside calls made through the WordPress HTTP API are listed from now on, and the F9 notice is shown.
+   - [ ] Given the log table cannot be read, then the tab shows an error notice that names the table; it never shows an empty table in its place.
+   - [ ] Given a user without `manage_options`, then the tab and its REST data are refused, as in F5.
 
 ## 9. Design
 
@@ -175,6 +184,8 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | 11 | `Cli\Command` | `wp circuit-breaker` | Store |
 | 12 | `Loader\MuInstaller` | writes or removes the early-loader file | none |
 | 13 | `Log\Trips` | trip, trial and recovery events with retention | C6 |
+| 14 | `Log\Requests` (v0.2) | one row per outside call (host, plugin, time, duration, result), buffered and written in one batch at shutdown; prunes with the trip log's limits; no URL, path, query or body | C6, Recorder |
+| 15 | `Admin\RequestLogTab` (v0.2) | the "Request log" tab on the Circuit Breaker screen: paged list, 50 rows a page, empty, error and permission states | Requests, C3 |
 
 **Defaults** (proposed, not measured; every one is a setting or filter, and §12 tests them with a failing and a flaky test host):
 
@@ -210,6 +221,7 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Per-host state (state, counts, last error text, next trial time, calling plugin) | one option holding all hosts, autoload **yes**, capped at 200 hosts (oldest idle dropped) | none | yes |
 | Trial lock | `wp_cache_add` key `lock_<md5 of host>` in group `perfbreaker` with a persistent object cache, else option `perfbreaker_lock_<md5 of host>` (autoload off), taken with `add_option`; an expired one is taken over by a conditional update; expires in 30 seconds | none | yes |
 | Trip log | custom table via C6, 1,000 rows, 30 days | none | yes, unless "keep data" |
+| Request log (v0.2) | custom table `{prefix}perfbreaker_requests` via C6, same limits as the trip log (`perfbreaker_log_limits`); created by the v0.2 upgrade migration (§14) | none | yes, unless "keep data" |
 | Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
 | "Keep data" (`perfbreaker_keep_data`) | option, autoload off | off | yes, unless "keep data" |
 | Early-loader file | `mu-plugins/performant-circuit-breaker-loader.php` | not written | yes, if we wrote it |
@@ -232,6 +244,7 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | `src/Cli/Command` | F10 | WP-CLI |
 | `src/Loader/MuInstaller` | F7 | administrator |
 | `src/Log/Trips` | F4, F11 | administrator |
+| `src/Log/Requests`, `src/Admin/RequestLogTab` (v0.2) | F12 | administrator |
 
 ## 10. Performance budget
 
@@ -241,6 +254,9 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | A request that makes an outside call | +0 queries to read state; at most 1 write at shutdown, and only if a count changed; gate adds under 1 ms of PHP per call (recorded nightly, not a PR gate) | a test counting queries on that request |
 | A blocked call | returns without a network call: 0 network requests | a test with a request logger |
 | Our admin screen | at most 6 queries on a fixture of 200 hosts | query count in a test |
+| Request log, v0.2 (F12): a request with no outside call | +0 queries, 0 rows written | a test with a query counter |
+| Request log, v0.2: a request that makes outside calls | at most one batched INSERT at shutdown, in addition to the state write above; no read of the log on the front end | a test counting queries on that request |
+| Request log tab, v0.2 | at most 6 queries on a fixture of 1,000 rows (paged, 50 rows a page) | query count in a test |
 | Background work | none; no cron events | leftover scan |
 
 ## 11. Compatibility
@@ -268,6 +284,7 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | F9 | Playwright | notice present |
 | F10 | PHPUnit via WP-CLI | list, try, reset, mode match the screen |
 | F11 | integration, a local test host that fails then recovers | log order tripped, trial, closed |
+| F12, v0.2 | PHPUnit, `RequestsTest` (batch at shutdown, prune by days and rows, no row for a call-free request, blocked call recorded with no network call, store dump has no path, query or key, non-admin refused); Playwright, `request-log.spec` (main flow: a call appears as a row) | rows show host, plugin, duration and result; the dump is clean; the counts in §10 hold |
 | §14 | upgrade and leftover scan | nothing remains after uninstall |
 
 Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN host; a redirect to another host (the final host is not tracked, only the first); a call with an array URL error; two plugins' blockers active; a very long run of unique hosts (cap at 200); a clock change; a request that ends early (`exit`) before shutdown (counts for that request may be lost, never wrongly blocked); WP-Cron request failing; multisite switch_to_blog.
