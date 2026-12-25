@@ -31,6 +31,13 @@ final class Store {
 	private bool $dirty = false;
 
 	/**
+	 * The site the request started on, remembered when the hosts first load (SPEC §11).
+	 *
+	 * @var int
+	 */
+	private int $blog_id = 0;
+
+	/**
 	 * Clock.
 	 *
 	 * @var callable
@@ -120,7 +127,14 @@ final class Store {
 			return;
 		}
 		$this->cap();
+		$switched = is_multisite() && $this->blog_id && get_current_blog_id() !== $this->blog_id;
+		if ( $switched ) {
+			switch_to_blog( $this->blog_id );
+		}
 		update_option( self::OPTION, $this->hosts, true );
+		if ( $switched ) {
+			restore_current_blog();
+		}
 		$this->dirty = false;
 	}
 
@@ -187,8 +201,9 @@ final class Store {
 	 */
 	private function load(): array {
 		if ( null === $this->hosts ) {
-			$stored      = get_option( self::OPTION, array() );
-			$this->hosts = is_array( $stored ) ? array_filter( $stored, 'is_array' ) : array();
+			$this->blog_id = get_current_blog_id();
+			$stored        = get_option( self::OPTION, array() );
+			$this->hosts   = is_array( $stored ) ? array_filter( $stored, 'is_array' ) : array();
 		}
 		return $this->hosts;
 	}
