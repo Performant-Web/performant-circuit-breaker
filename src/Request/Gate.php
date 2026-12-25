@@ -118,6 +118,19 @@ final class Gate {
 	}
 
 	/**
+	 * Marks a URL as the trial of its open host, so it passes and the Observer ends the trial.
+	 * The caller holds the host's lock.
+	 *
+	 * @param string $url Request URL.
+	 */
+	public function mark_trial( string $url ): void {
+		$host = Normaliser::from_url( $url );
+		if ( null !== $host ) {
+			$this->trials[ $url ] = $host;
+		}
+	}
+
+	/**
 	 * Lets a call through (false) or answers it with the block error.
 	 *
 	 * @param mixed  $pre  Answer so far; false when none.
