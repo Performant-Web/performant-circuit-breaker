@@ -49,12 +49,30 @@ final class Observer {
 	private $policy = null;
 
 	/**
+	 * The gate that knows which call was a trial; the plugin's own when null.
+	 *
+	 * @var Gate|null
+	 */
+	private $gate;
+
+	/**
+	 * Returns the current Unix time.
+	 *
+	 * @var callable|null
+	 */
+	private $now;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Store|null $store The host store; defaults to the plugin's.
+	 * @param Store|null    $store The host store; defaults to the plugin's.
+	 * @param Gate|null     $gate  The gate; defaults to the plugin's.
+	 * @param callable|null $now   Returns the current Unix time; defaults to time().
 	 */
-	public function __construct( ?Store $store = null ) {
+	public function __construct( ?Store $store = null, ?Gate $gate = null, ?callable $now = null ) {
 		$this->store = $store;
+		$this->gate  = $gate;
+		$this->now   = $now;
 	}
 
 	/**
@@ -102,6 +120,7 @@ final class Observer {
 		}
 
 		list( $start, $timeout ) = $this->take( (string) $url, $args );
+		$trial                   = ( $this->gate ?? Plugin::gate() )->finish( (string) $url );
 		$host                    = Normaliser::from_url( (string) $url );
 		if ( null === $host || $this->policy()->is_own_site( $host ) ) {
 			return;
@@ -116,7 +135,7 @@ final class Observer {
 		if ( ! $known ) {
 			$store->put( $host, Store::fresh_record() );
 		}
-		$this->recorder()->record( $host, $result );
+		$this->recorder()->record( $host, $result, $trial );
 
 		// Walking the stack costs time, so only a failure or a host seen for the first time pays it (SPEC §10).
 		if ( ! $known || Classifier::OUTCOME_FAILURE === $result['outcome'] ) {
@@ -176,7 +195,7 @@ final class Observer {
 	 */
 	private function recorder(): Recorder {
 		if ( null === $this->recorder ) {
-			$this->recorder = new Recorder( $this->store() );
+			$this->recorder = new Recorder( $this->store(), $this->now );
 		}
 		return $this->recorder;
 	}
