@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker;
 
+use Performant\CircuitBreaker\Request\Observer;
 use Performant\CircuitBreaker\State\Store;
 
 /**
@@ -29,6 +30,23 @@ final class Plugin {
 	private static ?Store $store = null;
 
 	/**
+	 * The request observer.
+	 *
+	 * @var Observer|null
+	 */
+	private static ?Observer $observer = null;
+
+	/**
+	 * The request observer.
+	 */
+	public static function observer(): Observer {
+		if ( null === self::$observer ) {
+			self::$observer = new Observer();
+		}
+		return self::$observer;
+	}
+
+	/**
 	 * The state store.
 	 */
 	public static function store(): Store {
@@ -48,6 +66,7 @@ final class Plugin {
 		self::$booted = true;
 
 		add_action( 'shutdown', array( self::store(), 'persist' ) );
+		self::observer()->register();
 
 		/**
 		 * Fires once the plugin has booted.

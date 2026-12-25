@@ -1,0 +1,165 @@
+<?php
+/**
+ * Watches every finished call made through the WordPress HTTP API.
+ *
+ * @package Performant\CircuitBreaker
+ */
+
+namespace Performant\CircuitBreaker\Request;
+
+use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Plugin;
+use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\State\Recorder;
+use Performant\CircuitBreaker\State\Store;
+
+/**
+ * Times, classifies and records each call (SPEC F1, §9 component 2). It blocks nothing. Adding the
+ * hooks is all it does until a call finishes: the collaborators are built on the first one (F8, §10).
+ */
+final class Observer {
+
+	/**
+	 * Starts and timeouts of calls in flight, per URL, newest last.
+	 *
+	 * @var array<string, array<int, array{0: float, 1: float}>>
+	 */
+	private $pending = array();
+
+	/**
+	 * The host store; the plugin's own when null.
+	 *
+	 * @var Store|null
+	 */
+	private $store;
+
+	/**
+	 * Applies results; built on the first call.
+	 *
+	 * @var Recorder|null
+	 */
+	private $recorder = null;
+
+	/**
+	 * The never-block policy; built on the first call.
+	 *
+	 * @var NeverBlock|null
+	 */
+	private $policy = null;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param Store|null $store The host store; defaults to the plugin's.
+	 */
+	public function __construct( ?Store $store = null ) {
+		$this->store = $store;
+	}
+
+	/**
+	 * Adds the two hooks.
+	 */
+	public function register(): void {
+		add_filter( 'http_request_args', array( $this, 'note_start' ), PHP_INT_MAX, 2 );
+		add_action( 'http_api_debug', array( $this, 'observe' ), 10, 5 );
+	}
+
+	/**
+	 * Removes the two hooks.
+	 */
+	public function unregister(): void {
+		remove_filter( 'http_request_args', array( $this, 'note_start' ), PHP_INT_MAX );
+		remove_action( 'http_api_debug', array( $this, 'observe' ), 10 );
+	}
+
+	/**
+	 * Notes when a call starts and its final timeout. Returns the args unchanged.
+	 *
+	 * @param mixed  $args Request args.
+	 * @param string $url  Request URL.
+	 * @return mixed
+	 */
+	public function note_start( $args, $url = '' ) {
+		$timeout                          = is_array( $args ) ? (float) ( $args['timeout'] ?? 0 ) : 0.0;
+		$this->pending[ (string) $url ][] = array( microtime( true ), $timeout );
+
+		return $args;
+	}
+
+	/**
+	 * Records one finished call.
+	 *
+	 * @param mixed  $response WP_Error or response array.
+	 * @param string $context  Only 'response' is a finished call.
+	 * @param string $class_name Transport class; unused.
+	 * @param mixed  $args     The call's args.
+	 * @param string $url      The first URL of the call.
+	 */
+	public function observe( $response, $context = '', $class_name = '', $args = array(), $url = '' ): void {
+		if ( 'response' !== $context ) {
+			return;
+		}
+
+		list( $start, $timeout ) = $this->take( (string) $url, $args );
+		$host                    = Normaliser::from_url( (string) $url );
+		if ( null === $host || $this->policy()->is_own_site( $host ) ) {
+			return;
+		}
+
+		$elapsed = null === $start ? 0.0 : microtime( true ) - $start;
+		$result  = Classifier::classify( $response, $elapsed, $timeout );
+		$store   = $this->store();
+
+		// A reachable host is listed even when nothing is counted (F1), so the screen can show it.
+		if ( ! isset( $store->all()[ $host ] ) ) {
+			$store->put( $host, Store::fresh_record() );
+		}
+		$this->recorder()->record( $host, $result );
+	}
+
+	/**
+	 * Takes the newest start noted for the URL.
+	 *
+	 * @param string $url  The URL.
+	 * @param mixed  $args The call's args, for the timeout when no start was noted.
+	 * @return array{0: float|null, 1: float}
+	 */
+	private function take( string $url, $args ): array {
+		if ( ! empty( $this->pending[ $url ] ) ) {
+			$noted = array_pop( $this->pending[ $url ] );
+			if ( empty( $this->pending[ $url ] ) ) {
+				unset( $this->pending[ $url ] );
+			}
+			return array( $noted[0], $noted[1] );
+		}
+
+		return array( null, is_array( $args ) ? (float) ( $args['timeout'] ?? 0 ) : 0.0 );
+	}
+
+	/**
+	 * The host store.
+	 */
+	private function store(): Store {
+		return $this->store ?? Plugin::store();
+	}
+
+	/**
+	 * The recorder, built on first use.
+	 */
+	private function recorder(): Recorder {
+		if ( null === $this->recorder ) {
+			$this->recorder = new Recorder( $this->store() );
+		}
+		return $this->recorder;
+	}
+
+	/**
+	 * The never-block policy, built on first use.
+	 */
+	private function policy(): NeverBlock {
+		if ( null === $this->policy ) {
+			$this->policy = new NeverBlock();
+		}
+		return $this->policy;
+	}
+}
