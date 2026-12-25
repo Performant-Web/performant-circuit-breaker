@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker;
 
+use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
 use Performant\CircuitBreaker\State\Store;
 
@@ -35,6 +36,23 @@ final class Plugin {
 	 * @var Observer|null
 	 */
 	private static ?Observer $observer = null;
+
+	/**
+	 * The request gate.
+	 *
+	 * @var Gate|null
+	 */
+	private static ?Gate $gate = null;
+
+	/**
+	 * The request gate.
+	 */
+	public static function gate(): Gate {
+		if ( null === self::$gate ) {
+			self::$gate = new Gate();
+		}
+		return self::$gate;
+	}
 
 	/**
 	 * The request observer.
@@ -66,6 +84,7 @@ final class Plugin {
 		self::$booted = true;
 
 		add_action( 'shutdown', array( self::store(), 'persist' ) );
+		self::gate()->register();
 		self::observer()->register();
 		Lifecycle::register();
 
