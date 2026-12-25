@@ -110,6 +110,32 @@ final class NeverBlock {
 	}
 
 	/**
+	 * Saves the owner's lists after validating them. Nothing is saved when one host is invalid.
+	 *
+	 * @param array<string, mixed> $input Same shape as sanitise().
+	 * @return true|WP_Error
+	 */
+	public function save( array $input ) {
+		$clean = $this->sanitise( $input );
+		if ( is_wp_error( $clean ) ) {
+			return $clean;
+		}
+		update_option( self::OPTION, $clean, false );
+		$this->owner = null;
+
+		return true;
+	}
+
+	/**
+	 * The saved lists.
+	 *
+	 * @return array{hosts: string[], unprotected: string[]}
+	 */
+	public function lists(): array {
+		return $this->owner();
+	}
+
+	/**
 	 * Payment hosts after the filter.
 	 *
 	 * @return string[]

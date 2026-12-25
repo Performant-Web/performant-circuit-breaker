@@ -1,0 +1,215 @@
+<?php
+/**
+ * REST routes: Try now, Reset and settings (SPEC §9 REST).
+ *
+ * @package Performant\CircuitBreaker
+ */
+
+namespace Performant\CircuitBreaker\Rest;
+
+use Performant\CircuitBreaker\Admin\HostRow;
+use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Plugin;
+use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\Request\Probe;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+/**
+ * Every route needs manage_options; core's cookie nonce (X-WP-Nonce) guards the rest.
+ */
+final class Routes {
+
+	const NAMESPACE = 'performant-circuit-breaker/v1';
+
+	/**
+	 * Registers the routes.
+	 */
+	public function register(): void {
+		$host_args = array(
+			'host' => array(
+				'type'              => 'string',
+				'required'          => true,
+				'sanitize_callback' => static fn( $value ) => Normaliser::from_input( (string) $value ) ?? '',
+			),
+		);
+		foreach ( array(
+			'try'   => 'try_now',
+			'reset' => 'reset',
+		) as $action => $method ) {
+			register_rest_route(
+				self::NAMESPACE,
+				'/hosts/(?P<host>[^/]+)/' . $action,
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, $method ),
+					'permission_callback' => array( $this, 'can_manage' ),
+					'args'                => $host_args,
+				)
+			);
+		}
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'settings' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+				'args'                => array(
+					'mode'        => array(
+						'type' => 'string',
+						'enum' => Mode::MODES,
+					),
+					'chosen'      => $this->list_arg( Mode::MAX_CHOSEN ),
+					'never_block' => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'unprotected' => $this->list_arg( NeverBlock::MAX_HOSTS ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Permission check for every route.
+	 */
+	public function can_manage(): bool {
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * POST /hosts/<host>/try.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function try_now( WP_REST_Request $request ) {
+		$host = $this->known_host( $request );
+		if ( is_wp_error( $host ) ) {
+			return $host;
+		}
+		$result = ( new Probe() )->try_now( $host );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new WP_REST_Response(
+			array(
+				'row'    => $this->row( $host ),
+				'result' => $result,
+			)
+		);
+	}
+
+	/**
+	 * POST /hosts/<host>/reset.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function reset( WP_REST_Request $request ) {
+		$host = $this->known_host( $request );
+		if ( is_wp_error( $host ) ) {
+			return $host;
+		}
+		$store                   = Plugin::store();
+		$record                  = $store->get( $host );
+		$record['state']         = 'closed';
+		$record['failures']      = array();
+		$record['pause']         = 0;
+		$record['opened_at']     = 0;
+		$record['next_trial_at'] = 0;
+		$record['changed_at']    = time();
+		$store->put( $host, $record );
+
+		do_action( 'perfbreaker_transition', $host, 'reset', $record );
+
+		return new WP_REST_Response( array( 'row' => $this->row( $host ) ) );
+	}
+
+	/**
+	 * POST /settings. All given fields are validated before any is saved.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function settings( WP_REST_Request $request ) {
+		$mode   = new Mode();
+		$policy = new NeverBlock();
+		$lists  = $policy->lists();
+
+		$input = array(
+			'hosts'       => $request->has_param( 'never_block' ) ? $request['never_block'] : $lists['hosts'],
+			'unprotected' => $request->has_param( 'unprotected' ) ? $request['unprotected'] : $lists['unprotected'],
+		);
+		$clean = $policy->sanitise( $input );
+		if ( is_wp_error( $clean ) ) {
+			return $clean;
+		}
+
+		// Mode::update() validates before it saves, and nothing has been saved yet.
+		$saved = $mode->update(
+			$request->has_param( 'mode' ) ? (string) $request['mode'] : $mode->current(),
+			$request->has_param( 'chosen' ) ? (array) $request['chosen'] : null
+		);
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		$policy->save( $input );
+
+		$mode   = new Mode();
+		$policy = new NeverBlock();
+		return new WP_REST_Response(
+			array(
+				'mode'        => $mode->current(),
+				'chosen'      => $mode->chosen(),
+				'never_block' => $policy->lists()['hosts'],
+				'unprotected' => $policy->lists()['unprotected'],
+			)
+		);
+	}
+
+	/**
+	 * The request's host when valid and known; otherwise the error.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return string|WP_Error
+	 */
+	private function known_host( WP_REST_Request $request ) {
+		$host = (string) $request['host'];
+		if ( '' === $host ) {
+			return new WP_Error( 'perfbreaker_invalid_host', __( 'That is not a valid host name.', 'performant-circuit-breaker' ), array( 'status' => 400 ) );
+		}
+		if ( ! isset( Plugin::store()->all()[ $host ] ) ) {
+			return new WP_Error( 'perfbreaker_unknown_host', __( 'This host has not been seen.', 'performant-circuit-breaker' ), array( 'status' => 404 ) );
+		}
+
+		return $host;
+	}
+
+	/**
+	 * A host's row from its current record.
+	 *
+	 * @param string $host Normalised host.
+	 * @return array<string, mixed>
+	 */
+	private function row( string $host ): array {
+		return HostRow::from_record( $host, Plugin::store()->get( $host ) );
+	}
+
+	/**
+	 * Schema for a list of host strings.
+	 *
+	 * @param int $max Most entries.
+	 * @return array<string, mixed>
+	 */
+	private function list_arg( int $max ): array {
+		return array(
+			'type'     => 'array',
+			'maxItems' => $max,
+			'items'    => array( 'type' => 'string' ),
+		);
+	}
+}

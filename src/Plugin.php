@@ -87,6 +87,7 @@ final class Plugin {
 		self::gate()->register();
 		self::observer()->register();
 		Lifecycle::register();
+		add_action( 'rest_api_init', array( new Rest\Routes(), 'register' ) );
 
 		/**
 		 * Fires once the plugin has booted.
