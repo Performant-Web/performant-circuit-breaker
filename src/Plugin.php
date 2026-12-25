@@ -67,6 +67,7 @@ final class Plugin {
 
 		add_action( 'shutdown', array( self::store(), 'persist' ) );
 		self::observer()->register();
+		Lifecycle::register();
 
 		/**
 		 * Fires once the plugin has booted.
