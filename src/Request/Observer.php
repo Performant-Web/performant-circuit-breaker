@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Request;
 
+use Performant\CircuitBreaker\Caller\Resolver;
 use Performant\CircuitBreaker\Host\Normaliser;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\NeverBlock;
@@ -109,12 +110,39 @@ final class Observer {
 		$elapsed = null === $start ? 0.0 : microtime( true ) - $start;
 		$result  = Classifier::classify( $response, $elapsed, $timeout );
 		$store   = $this->store();
+		$known   = isset( $store->all()[ $host ] );
 
 		// A reachable host is listed even when nothing is counted (F1), so the screen can show it.
-		if ( ! isset( $store->all()[ $host ] ) ) {
+		if ( ! $known ) {
 			$store->put( $host, Store::fresh_record() );
 		}
 		$this->recorder()->record( $host, $result );
+
+		// Walking the stack costs time, so only a failure or a host seen for the first time pays it (SPEC §10).
+		if ( ! $known || Classifier::OUTCOME_FAILURE === $result['outcome'] ) {
+			$this->note_caller( $host );
+		}
+	}
+
+	/**
+	 * Stores the calling plugin's folder on the host's record. Unknown callers never wipe a known one.
+	 *
+	 * @param string $host Normalised host name.
+	 */
+	private function note_caller( string $host ): void {
+		$plugin = Resolver::current();
+		if ( '' === $plugin ) {
+			return;
+		}
+
+		$store  = $this->store();
+		$record = $store->get( $host );
+		if ( $plugin === $record['plugin'] ) {
+			return;
+		}
+
+		$record['plugin'] = $plugin;
+		$store->put( $host, $record );
 	}
 
 	/**
