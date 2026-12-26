@@ -14,7 +14,7 @@ test.describe( 'Request log', () => {
 	} );
 
 	test.afterAll( () => {
-		testsCli( 'wp db query "DELETE FROM $(wp db prefix)perfbreaker_requests" 2>/dev/null || true' );
+		testsCli( 'wp db query "DELETE FROM $(wp db prefix)perfbreaker_requests" 2>/dev/null' );
 		fakeHost( 'off' );
 	} );
 
