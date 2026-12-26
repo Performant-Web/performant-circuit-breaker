@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\Rest;
 
 use Performant\CircuitBreaker\Admin\HostRow;
+use Performant\CircuitBreaker\Admin\RequestLogTable;
 use Performant\CircuitBreaker\Host\Normaliser;
 use Performant\CircuitBreaker\Lifecycle;
 use Performant\CircuitBreaker\Loader\MuInstaller;
@@ -129,7 +130,7 @@ final class Routes {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function requests( WP_REST_Request $request ) {
-		$per_page = 50;
+		$per_page = RequestLogTable::PER_PAGE;
 		$page     = Plugin::requests()->page( max( 1, (int) $request['page'] ), $per_page );
 		if ( is_wp_error( $page ) ) {
 			return new WP_Error( $page->get_error_code(), $page->get_error_message(), array( 'status' => 500 ) );
