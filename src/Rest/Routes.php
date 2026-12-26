@@ -9,6 +9,7 @@ namespace Performant\CircuitBreaker\Rest;
 
 use Performant\CircuitBreaker\Admin\HostRow;
 use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Lifecycle;
 use Performant\CircuitBreaker\Loader\MuInstaller;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
@@ -85,6 +86,7 @@ final class Routes {
 					'chosen'      => $this->list_arg( Mode::MAX_CHOSEN ),
 					'never_block' => $this->list_arg( NeverBlock::MAX_HOSTS ),
 					'unprotected' => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'keep_data'   => array( 'type' => 'boolean' ),
 				),
 			)
 		);
@@ -229,6 +231,9 @@ final class Routes {
 			return $saved;
 		}
 		$policy->save( $input );
+		if ( $request->has_param( 'keep_data' ) ) {
+			self::save_keep_data( (bool) $request['keep_data'] );
+		}
 
 		$mode   = new Mode();
 		$policy = new NeverBlock();
@@ -238,8 +243,22 @@ final class Routes {
 				'chosen'      => $mode->chosen(),
 				'never_block' => $policy->lists()['hosts'],
 				'unprotected' => $policy->lists()['unprotected'],
+				'keep_data'   => '1' === get_option( Lifecycle::KEEP_OPTION ),
 			)
 		);
+	}
+
+	/**
+	 * Saves "keep data": '1' when on, no option when off (SPEC §9 Data, §14).
+	 *
+	 * @param bool $keep Whether uninstall keeps the trip log.
+	 */
+	private static function save_keep_data( bool $keep ): void {
+		if ( $keep ) {
+			update_option( Lifecycle::KEEP_OPTION, '1', false );
+			return;
+		}
+		delete_option( Lifecycle::KEEP_OPTION );
 	}
 
 	/**

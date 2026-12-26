@@ -13,7 +13,7 @@ When a service your site calls is slow or down, stop calling it for a while, fai
 
 Performant Circuit Breaker is in development and not yet released.
 
-Tools → Circuit Breaker lists every outside host your site calls through the WordPress HTTP API: its status (Watching, Would be paused, Paused until a time, or Never blocked), the last error and when it happened, and the plugin that made the call. Each row has "Try now", which makes one trial call to the host, and paused rows have "Reset". Below the table you choose the blocking mode (off by default, so it only watches), the hosts that are never blocked, and which payment hosts stay protected.
+Tools → Circuit Breaker lists every outside host your site calls through the WordPress HTTP API: its status (Watching, Would be paused, Paused until a time, or Never blocked), the last error and when it happened, and the plugin that made the call. Each row has "Try now", which makes one trial call to the host, and paused rows have "Reset". Below the table you choose the blocking mode (off by default, so it only watches), the hosts that are never blocked, and which payment hosts stay protected, and whether the trip log is kept when the plugin is deleted.
 
 == Frequently Asked Questions ==
 
@@ -41,10 +41,17 @@ Press "Remove" in the Early loader section, or delete `wp-content/mu-plugins/per
 
 Open Tools → Circuit Breaker, press Copy diagnostics and paste the text into your support topic.
 
+== Privacy ==
+
+This site uses Performant Circuit Breaker to watch the calls it makes to outside services. It stores the names of those services, how often calls to them failed, the error text with any web address removed, and the name of the plugin that made the call. It stores nothing about visitors or users, sends nothing off this site, and keeps its log of failures for 30 days at most.
+
+The same text is offered in Settings → Privacy → Policy Guide. No personal data is stored, so there is nothing to export or erase.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Adds the privacy policy suggestion text, and a "Keep the trip log when the plugin is deleted" setting (off by default).
 * Adds Copy diagnostics: a plain-text block with no personal data, on Tools → Circuit Breaker and in Site Health → Info.
 * Adds the early loader: one file in mu-plugins, installed and removed from Tools → Circuit Breaker, so calls made while other plugins load are seen. Uninstall removes it.
 * Adds Tools → Circuit Breaker: the hosts table with Try now and Reset, the blocking mode, the never-block list and the protected payment hosts.

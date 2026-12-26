@@ -37,6 +37,7 @@ class HostsScreenTest extends WP_UnitTestCase {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		delete_option( Mode::OPTION );
 		delete_option( NeverBlock::OPTION );
+		delete_option( 'perfbreaker_keep_data' );
 		foreach ( array_keys( Plugin::store()->all() ) as $host ) {
 			Plugin::store()->forget( $host );
 		}
@@ -180,5 +181,18 @@ class HostsScreenTest extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'No payment hosts are listed yet.', $html );
 		$this->assertSame( 1, preg_match_all( '#<input type="checkbox" name="protected" value="pay\.example\.test" checked=\'checked\'#', $html ) );
+	}
+
+	public function test_the_keep_data_box_is_unticked_by_default_and_ticked_when_the_option_is_1() {
+		$box = '#<input type="checkbox" id="perfbreaker-keep-data" name="keep_data" value="1" aria-describedby="perfbreaker-keep-data-help"( checked=\'checked\')?> Keep the trip log when the plugin is deleted</label>#';
+
+		$html = $this->page();
+		$this->assertSame( 1, preg_match( $box, $html, $match ) );
+		$this->assertArrayNotHasKey( 1, $match );
+		$this->assertStringContainsString( 'Settings and host states are always removed.', $html );
+
+		update_option( 'perfbreaker_keep_data', '1', false );
+		$this->assertSame( 1, preg_match( $box, $this->page(), $match ) );
+		$this->assertSame( " checked='checked'", $match[1] );
 	}
 }

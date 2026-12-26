@@ -102,6 +102,7 @@
 			unprotected: Array.from( form.querySelectorAll( 'input[name="protected"]' ) )
 				.filter( ( box ) => ! box.checked )
 				.map( ( box ) => box.value ),
+			keep_data: form.elements.keep_data.checked,
 		};
 		const submit = form.querySelector( '[type="submit"]' );
 		submit.disabled = true;
