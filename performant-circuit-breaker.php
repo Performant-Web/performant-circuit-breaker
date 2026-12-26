@@ -20,6 +20,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// The early loader may have loaded this file already, possibly by another path (a symlink).
+if ( defined( 'PERFBREAKER_FILE' ) ) {
+	return;
+}
+
 define( 'PERFBREAKER_VERSION', '0.1.0' );
 define( 'PERFBREAKER_FILE', __FILE__ );
 define( 'PERFBREAKER_DIR', __DIR__ );

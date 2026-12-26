@@ -8,13 +8,14 @@
 namespace Performant\CircuitBreaker\Admin;
 
 use Performant\CircuitBreaker\Lifecycle;
+use Performant\CircuitBreaker\Loader\MuInstaller;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
 use Performant\CircuitBreaker\Rest\Routes;
 
 /**
- * SPEC F5, F9, §9 component 10, §11. Order: the F9 notice, warnings, the table, then Settings.
+ * SPEC F5, F7, F9, §9 component 10, §11. Order: the F9 notice, warnings, the table, Settings, then Early loader.
  */
 final class HostsScreen {
 
@@ -31,6 +32,22 @@ final class HostsScreen {
 	 * @var string
 	 */
 	private string $hook = '';
+
+	/**
+	 * The early-loader installer.
+	 *
+	 * @var MuInstaller
+	 */
+	private MuInstaller $loader;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param MuInstaller|null $loader The early-loader installer; the one for WPMU_PLUGIN_DIR when null.
+	 */
+	public function __construct( ?MuInstaller $loader = null ) {
+		$this->loader = $loader ?? new MuInstaller();
+	}
 
 	/**
 	 * Hooks the menu entry.
@@ -82,6 +99,7 @@ final class HostsScreen {
 					'paused'        => __( 'Paused until %s', 'performant-circuit-breaker' ),
 				),
 				'justNow' => __( 'just now', 'performant-circuit-breaker' ),
+				'loader'  => ( new EarlyLoaderSection( $this->loader ) )->script_strings(),
 			)
 		);
 	}
@@ -111,6 +129,7 @@ final class HostsScreen {
 		$table->display();
 		echo '</form>';
 		( new SettingsForm( $mode, $policy ) )->render();
+		( new EarlyLoaderSection( $this->loader ) )->render();
 		echo '</div>';
 	}
 

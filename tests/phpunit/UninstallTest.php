@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Lifecycle;
+use Performant\CircuitBreaker\Loader\MuInstaller;
 
 /**
  * Covers Lifecycle::uninstall().
@@ -50,6 +51,32 @@ class UninstallTest extends LifecycleTestCase {
 		$this->assertSame( array(), $this->our_options() );
 		$this->assertFalse( $this->table_exists( $table ) );
 		restore_current_blog();
+	}
+
+	public function test_uninstall_removes_our_early_loader_even_when_keeping_data() {
+		$dir       = untrailingslashit( get_temp_dir() ) . '/perfbreaker-uninstall-' . wp_generate_password( 8, false );
+		$installer = new MuInstaller( $dir );
+		add_filter( 'filesystem_method', static fn() => 'direct' ); // The test files' owner is not the PHP user here.
+		$this->assertTrue( $installer->install() );
+		update_option( Lifecycle::KEEP_OPTION, 1, false );
+
+		Lifecycle::uninstall( $dir );
+
+		$this->assertFileDoesNotExist( $installer->path() );
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test cleanup.
+	}
+
+	public function test_uninstall_keeps_a_foreign_file_at_the_loader_path() {
+		$dir  = untrailingslashit( get_temp_dir() ) . '/perfbreaker-uninstall-' . wp_generate_password( 8, false );
+		$path = ( new MuInstaller( $dir ) )->path();
+		wp_mkdir_p( $dir );
+		file_put_contents( $path, "<?php\n// Someone else's file.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+
+		Lifecycle::uninstall( $dir );
+
+		$this->assertFileExists( $path );
+		wp_delete_file( $path );
+		rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test cleanup.
 	}
 
 	public function test_uninstall_php_runs_the_routine() {

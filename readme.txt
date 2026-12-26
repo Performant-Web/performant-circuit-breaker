@@ -29,10 +29,19 @@ Calls made with raw cURL, SDKs with their own client, or from the browser are no
 
 Yes. `wp circuit-breaker list [--format=<table|json|csv|yaml|count>]` prints the hosts and their states, as the screen does. `wp circuit-breaker try <host>` makes one trial call. `wp circuit-breaker reset <host>` closes a host's circuit. `wp circuit-breaker mode [<off|all|chosen>] [--hosts=<a,b>]` shows or sets the blocking mode. On multisite, use `--url` to pick the site.
 
+= What is the early loader? =
+
+Circuit Breaker starts with your other plugins, so calls they make while loading are not seen. "Install early loader" under Tools → Circuit Breaker writes one small file, `wp-content/mu-plugins/performant-circuit-breaker-loader.php`, which starts Circuit Breaker first. It does nothing while the plugin is inactive, and it is removed when you delete the plugin. When the mu-plugins folder is not writable, the screen shows the file's contents so you can place it by hand. On a network, only a network administrator can install or remove it, because it runs on every site.
+
+= How do I remove the early loader by hand? =
+
+Press "Remove" in the Early loader section, or delete `wp-content/mu-plugins/performant-circuit-breaker-loader.php` with your file manager or FTP. Nothing else depends on it.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Adds the early loader: one file in mu-plugins, installed and removed from Tools → Circuit Breaker, so calls made while other plugins load are seen. Uninstall removes it.
 * Adds Tools → Circuit Breaker: the hosts table with Try now and Reset, the blocking mode, the never-block list and the protected payment hosts.
 * Records the calling plugin's folder name for a host when a call to it fails or the host is first seen.
 * Fixes a race where two requests could both take over the same expired trial lock.

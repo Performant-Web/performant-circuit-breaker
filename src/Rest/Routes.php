@@ -9,6 +9,7 @@ namespace Performant\CircuitBreaker\Rest;
 
 use Performant\CircuitBreaker\Admin\HostRow;
 use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Loader\MuInstaller;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
@@ -19,11 +20,28 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 /**
- * Every route needs manage_options; core's cookie nonce (X-WP-Nonce) guards the rest.
+ * Every route needs manage_options (the loader routes: manage_network_plugins on a network);
+ * core's cookie nonce (X-WP-Nonce) guards the rest.
  */
 final class Routes {
 
 	const NAMESPACE = 'performant-circuit-breaker/v1';
+
+	/**
+	 * The early-loader installer.
+	 *
+	 * @var MuInstaller
+	 */
+	private MuInstaller $loader;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param MuInstaller|null $loader The early-loader installer; the one for WPMU_PLUGIN_DIR when null.
+	 */
+	public function __construct( ?MuInstaller $loader = null ) {
+		$this->loader = $loader ?? new MuInstaller();
+	}
 
 	/**
 	 * Registers the routes.
@@ -70,6 +88,49 @@ final class Routes {
 				),
 			)
 		);
+
+		foreach ( array( 'install', 'remove' ) as $action ) {
+			register_rest_route(
+				self::NAMESPACE,
+				'/loader/' . $action,
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'loader_' . $action ),
+					'permission_callback' => array( MuInstaller::class, 'can_manage' ),
+				)
+			);
+		}
+	}
+
+	/**
+	 * POST /loader/install.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function loader_install() {
+		return $this->loader_answer( $this->loader->install() );
+	}
+
+	/**
+	 * POST /loader/remove.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function loader_remove() {
+		return $this->loader_answer( $this->loader->remove() );
+	}
+
+	/**
+	 * The loader's status after an action, or the action's error.
+	 *
+	 * @param true|WP_Error $result The action's result.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function loader_answer( $result ) {
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response( array( 'status' => $this->loader->status() ) );
 	}
 
 	/**
