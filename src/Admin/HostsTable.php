@@ -159,6 +159,9 @@ final class HostsTable extends \WP_List_Table {
 	 */
 	private function status_cell( array $item ): string {
 		$html = '<span class="perfbreaker-status">' . esc_html( self::status_label( $item ) ) . '</span>';
+		if ( ! empty( $item['shortened'] ) ) {
+			$html .= ' <span class="perfbreaker-shortened description">' . esc_html__( 'Timeout shortened', 'performant-circuit-breaker' ) . '</span>';
+		}
 		if ( isset( self::ORDER[ $item['status'] ] ) ) {
 			$html .= '<p class="description perfbreaker-cause">' . esc_html( self::cause( $item ) )
 				. ' <a href="' . esc_url( self::GUIDE ) . '">' . esc_html__( 'Learn more', 'performant-circuit-breaker' ) . '</a></p>';

@@ -89,21 +89,23 @@ final class HostsScreen {
 			'perfbreaker-hosts-screen',
 			'perfbreakerScreen',
 			array(
-				'path'       => '/' . Routes::NAMESPACE,
-				'trying'     => __( 'Trying…', 'performant-circuit-breaker' ),
-				'saved'      => __( 'Settings saved.', 'performant-circuit-breaker' ),
-				'rulesSaved' => __( 'Plugin rules saved.', 'performant-circuit-breaker' ),
-				'none'       => __( 'None', 'performant-circuit-breaker' ),
-				'labels'     => array(
+				'path'             => '/' . Routes::NAMESPACE,
+				'trying'           => __( 'Trying…', 'performant-circuit-breaker' ),
+				'saved'            => __( 'Settings saved.', 'performant-circuit-breaker' ),
+				'rulesSaved'       => __( 'Plugin rules saved.', 'performant-circuit-breaker' ),
+				'none'             => __( 'None', 'performant-circuit-breaker' ),
+				'labels'           => array(
 					'watching'      => __( 'Watching', 'performant-circuit-breaker' ),
 					'would_pause'   => __( 'Would be paused', 'performant-circuit-breaker' ),
 					'never_blocked' => __( 'Never blocked', 'performant-circuit-breaker' ),
 					/* translators: %s: the time the next trial call is due. */
 					'paused'        => __( 'Paused until %s', 'performant-circuit-breaker' ),
 				),
-				'copied'     => __( 'Diagnostics copied.', 'performant-circuit-breaker' ),
-				'justNow'    => __( 'just now', 'performant-circuit-breaker' ),
-				'loader'     => ( new EarlyLoaderSection( $this->loader ) )->script_strings(),
+				'copied'           => __( 'Diagnostics copied.', 'performant-circuit-breaker' ),
+				'timeoutSaved'     => __( 'Timeout settings saved.', 'performant-circuit-breaker' ),
+				'timeoutShortened' => __( 'Timeout shortened', 'performant-circuit-breaker' ),
+				'justNow'          => __( 'just now', 'performant-circuit-breaker' ),
+				'loader'           => ( new EarlyLoaderSection( $this->loader ) )->script_strings(),
 			)
 		);
 	}
@@ -144,7 +146,7 @@ final class HostsScreen {
 		$table->display();
 		echo '</form>';
 		( new SettingsForm( $mode, $policy ) )->render();
-		( new PluginRulesPanel( $records, new PluginRules() ) )->render();
+		( new PluginRulesPanel( $records, new PluginRules(), $mode ) )->render();
 		( new EarlyLoaderSection( $this->loader ) )->render();
 		$this->diagnostics( new Diagnostics( $records, $mode, $policy ) );
 		echo '</div>';

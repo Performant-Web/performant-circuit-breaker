@@ -110,6 +110,20 @@ class PluginRulesPanelTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 6, $queries );
 	}
 
+	public function test_the_timeout_control_is_off_and_2_on_a_fresh_install_and_shows_what_was_saved() {
+		$html = $this->page();
+
+		$this->assertStringContainsString( 'Shorten the timeout for a host that is starting to fail', $html );
+		$this->assertMatchesRegularExpression( '#<input[^>]*name="shorten_timeout"(?![^>]*checked)[^>]*>#', $html );
+		$this->assertMatchesRegularExpression( '#<input[^>]*name="shortened_timeout"[^>]*value="2"#', $html );
+
+		( new Mode() )->update_timeout( true, 5 );
+		$html = $this->page();
+
+		$this->assertMatchesRegularExpression( '#<input[^>]*name="shorten_timeout"[^>]*checked#', $html );
+		$this->assertMatchesRegularExpression( '#<input[^>]*name="shortened_timeout"[^>]*value="5"#', $html );
+	}
+
 	public function test_an_editor_gets_no_panel() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 

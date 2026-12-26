@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Admin;
 
+use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\PluginRules;
 
 /**
@@ -30,14 +31,23 @@ final class PluginRulesPanel {
 	private PluginRules $rules;
 
 	/**
+	 * The mode, for the F13 setting.
+	 *
+	 * @var Mode
+	 */
+	private Mode $mode;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array<string, array<string, mixed>> $records The host records.
 	 * @param PluginRules                         $rules   The rules.
+	 * @param Mode|null                           $mode    The mode; a new one when null.
 	 */
-	public function __construct( array $records, PluginRules $rules ) {
+	public function __construct( array $records, PluginRules $rules, ?Mode $mode = null ) {
 		$this->records = $records;
 		$this->rules   = $rules;
+		$this->mode    = $mode ?? new Mode();
 	}
 
 	/**
@@ -68,6 +78,7 @@ final class PluginRulesPanel {
 		echo '<div id="perfbreaker-rules-notice" aria-live="polite"></div>';
 		if ( array() === $names ) {
 			echo '<p>' . esc_html__( 'Plugins appear here after their first outside call.', 'performant-circuit-breaker' ) . '</p>';
+			$this->render_timeout();
 			return;
 		}
 
@@ -78,6 +89,27 @@ final class PluginRulesPanel {
 		}
 		echo '</tbody></table>';
 		submit_button( __( 'Save plugin rules', 'performant-circuit-breaker' ), 'primary', 'perfbreaker-save-rules', true );
+		echo '</form>';
+		$this->render_timeout();
+	}
+
+	/**
+	 * The F13 setting, saved by the script through POST /settings.
+	 */
+	private function render_timeout(): void {
+		echo '<h2>' . esc_html__( 'Timeout', 'performant-circuit-breaker' ) . '</h2>';
+		echo '<div id="perfbreaker-timeout-notice" aria-live="polite"></div>';
+		echo '<form id="perfbreaker-timeout"><p><label><input type="checkbox" name="shorten_timeout" value="1"' . checked( $this->mode->shorten_timeout(), true, false ) . '> '
+			. esc_html__( 'Shorten the timeout for a host that is starting to fail', 'performant-circuit-breaker' ) . '</label></p>';
+		printf(
+			'<p><label for="perfbreaker-shortened-timeout">%s</label> <input type="number" id="perfbreaker-shortened-timeout" name="shortened_timeout" class="small-text" min="%d" max="%d" step="1" value="%d"></p>',
+			esc_html__( 'Shortened timeout (seconds)', 'performant-circuit-breaker' ),
+			(int) Mode::TIMEOUT_MIN,
+			(int) Mode::TIMEOUT_MAX,
+			(int) $this->mode->shortened_timeout()
+		);
+		echo '<p class="description">' . esc_html__( 'Applies only when blocking is on, and never to WordPress.org, your own site, payment hosts or your never-block list.', 'performant-circuit-breaker' ) . '</p>';
+		submit_button( __( 'Save timeout', 'performant-circuit-breaker' ), 'primary', 'perfbreaker-save-timeout', true );
 		echo '</form>';
 	}
 

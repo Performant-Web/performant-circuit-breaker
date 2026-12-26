@@ -29,6 +29,10 @@ Calls made with raw cURL, SDKs with their own client, or from the browser are no
 
 Yes. The "Plugin rules" panel on Tools → Circuit Breaker lists the plugins seen making outside calls. For each you can choose "No rule" (the default), "Never block its calls", or "Pause its calls to a failing host". WordPress.org, your own site, payment hosts and your never-block list are never blocked, whatever the rule.
 
+= What does "Shorten the timeout" do? =
+
+It is off by default. When it is on and blocking is on, a call to a host that has failed twice in the last minute gets a shorter timeout (2 seconds unless you change it, from 1 to 10) instead of waiting the usual 30 seconds. It never lengthens a timeout. WordPress.org, your own site, payment hosts and your never-block list are never touched. A slow host that still answers is not affected until it has failed twice; if it then answers slower than the shortened timeout, those calls count as failures and can pause it. The hosts table marks such a host "Timeout shortened".
+
 = Can I use WP-CLI? =
 
 Yes. `wp circuit-breaker list [--format=<table|json|csv|yaml|count>]` prints the hosts and their states, as the screen does. `wp circuit-breaker try <host>` makes one trial call. `wp circuit-breaker reset <host>` closes a host's circuit. `wp circuit-breaker mode [<off|all|chosen>] [--hosts=<a,b>]` shows or sets the blocking mode. On multisite, use `--url` to pick the site.
@@ -55,6 +59,7 @@ The same text is offered in Settings → Privacy → Policy Guide. No personal d
 
 = 0.1.0 =
 * In development.
+* Adds the "Shorten the timeout for a host that is starting to fail" setting (off by default) and "Timeout shortened" on the hosts table.
 * Reset and `wp circuit-breaker reset` answer 409 while a trial call to the host is running, and change nothing. Try now on an open host is logged as a trial, then closed or reopened. Saving settings reports a failed host-list save.
 * A "Request log" tab on Tools → Circuit Breaker lists each outside call, newest first, 50 a page. Read-only route `GET /requests`.
 * Adds the privacy policy suggestion text, and a "Keep the trip log when the plugin is deleted" setting (off by default).
