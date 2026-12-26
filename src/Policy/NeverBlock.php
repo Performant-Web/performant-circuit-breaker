@@ -140,7 +140,7 @@ final class NeverBlock {
 	 *
 	 * @return string[]
 	 */
-	private function payment_hosts(): array {
+	public function payment_hosts(): array {
 		$hosts = apply_filters( 'perfbreaker_protected_hosts', self::PAYMENT_HOSTS );
 
 		return is_array( $hosts ) ? array_values( array_filter( $hosts, 'is_string' ) ) : array();

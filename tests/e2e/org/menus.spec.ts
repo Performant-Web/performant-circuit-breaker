@@ -8,7 +8,7 @@ const PLUGIN = 'performant-circuit-breaker/performant-circuit-breaker';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'tools.php → tools.php?page=performant-circuit-breaker', label: 'Circuit Breaker' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
