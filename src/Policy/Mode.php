@@ -220,13 +220,15 @@ final class Mode {
 		}
 
 		$raw = get_option( self::OPTION, self::DEFAULTS );
-		if ( ! is_array( $raw ) || ! in_array( $raw['mode'] ?? null, self::MODES, true ) ) {
+		if ( ! is_array( $raw ) ) {
 			$this->state = self::DEFAULTS;
 			return $this->state;
 		}
+		// A missing or unknown mode reads as off, but the timeout keys saved beside it still count.
+		$mode = in_array( $raw['mode'] ?? null, self::MODES, true ) ? $raw['mode'] : 'off';
 
 		$this->state = array(
-			'mode'              => $raw['mode'],
+			'mode'              => $mode,
 			'chosen'            => is_array( $raw['chosen'] ?? null ) ? array_values( array_filter( $raw['chosen'], 'is_string' ) ) : array(),
 			'shorten_timeout'   => true === ( $raw['shorten_timeout'] ?? false ),
 			'shortened_timeout' => self::valid_timeout( $raw['shortened_timeout'] ?? null ) ? (int) $raw['shortened_timeout'] : self::TIMEOUT_DEFAULT,

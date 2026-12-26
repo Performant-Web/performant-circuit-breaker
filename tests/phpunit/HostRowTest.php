@@ -48,4 +48,39 @@ class HostRowTest extends WP_UnitTestCase {
 		$this->assertSame( 'never_blocked', $row['status'] );
 		$this->assertSame( 'wordpress_org', $row['protected'] );
 	}
+
+	private function failing( int $n, string $state = 'closed' ): array {
+		return array_merge(
+			Store::fresh_record(),
+			array(
+				'state'    => $state,
+				'failures' => array_fill( 0, $n, time() - 5 ),
+			)
+		);
+	}
+
+	public function test_a_failing_host_is_shortened_when_the_setting_and_mode_allow() {
+		( new Mode() )->update( 'all' );
+		( new Mode() )->update_timeout( true, 2 );
+
+		$this->assertTrue( HostRow::from_record( 'api.example.test', $this->failing( 2 ) )['shortened'] );
+		$this->assertFalse( HostRow::from_record( 'api.example.test', $this->failing( 1 ) )['shortened'] );
+		$this->assertFalse( HostRow::from_record( 'api.wordpress.org', $this->failing( 2 ) )['shortened'] );
+		$this->assertFalse( HostRow::from_record( 'api.example.test', $this->failing( 2, 'open' ) )['shortened'] );
+	}
+
+	public function test_a_failing_host_is_not_shortened_when_the_setting_is_off() {
+		( new Mode() )->update( 'all' );
+
+		$this->assertFalse( HostRow::from_record( 'api.example.test', $this->failing( 2 ) )['shortened'] );
+	}
+
+	public function test_a_failing_host_that_is_not_chosen_would_be_paused() {
+		( new Mode() )->update( 'chosen', array( 'other.example.test' ) );
+		( new Mode() )->update_timeout( true, 2 );
+		$row = HostRow::from_record( 'api.example.test', $this->failing( 2 ) );
+
+		$this->assertSame( 'would_pause', $row['status'] );
+		$this->assertFalse( $row['shortened'] );
+	}
 }

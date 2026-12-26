@@ -42,6 +42,12 @@
 		const status = tr.querySelector( '.column-status' );
 		const cause = status.querySelector( '.perfbreaker-cause' );
 		status.querySelector( '.perfbreaker-status' ).textContent = statusLabel( row );
+		const note = status.querySelector( '.perfbreaker-shortened' );
+		if ( row.shortened && ! note ) {
+			status.insertBefore( el( 'span', 'perfbreaker-shortened description', config.timeoutShortened ), cause );
+		} else if ( ! row.shortened && note ) {
+			note.remove();
+		}
 		if ( cause && ! pausing ) {
 			cause.remove();
 		}
@@ -143,6 +149,29 @@
 			} );
 	}
 
+	/** Saves the F13 setting; a refused value shows the route's message and saves nothing. */
+	function saveTimeout( timeoutForm ) {
+		const data = {
+			shorten_timeout: timeoutForm.elements.shorten_timeout.checked,
+			shortened_timeout: Number( timeoutForm.elements.shortened_timeout.value ),
+		};
+		const submit = timeoutForm.querySelector( '[type="submit"]' );
+		const holder = document.getElementById( 'perfbreaker-timeout-notice' );
+		submit.disabled = true;
+		const show = ( type, message ) => {
+			holder.textContent = '';
+			const notice = el( 'div', `notice notice-${ type } inline` );
+			notice.appendChild( el( 'p', '', message ) );
+			holder.appendChild( notice );
+		};
+		apiFetch( { path: `${ config.path }/settings`, method: 'POST', data } )
+			.then( () => show( 'success', config.timeoutSaved ) )
+			.catch( ( error ) => show( 'error', error.message || String( error ) ) )
+			.finally( () => {
+				submit.disabled = false;
+			} );
+	}
+
 	function toggleChosen( form ) {
 		const chosen = form.querySelector( '.perfbreaker-chosen' );
 		chosen.hidden = form.querySelector( 'input[name="mode"]:checked' )?.value !== 'chosen';
@@ -226,6 +255,14 @@
 		form.addEventListener( 'submit', ( event ) => {
 			event.preventDefault();
 			save( form );
+		} );
+	}
+
+	const timeoutForm = document.getElementById( 'perfbreaker-timeout' );
+	if ( timeoutForm ) {
+		timeoutForm.addEventListener( 'submit', ( event ) => {
+			event.preventDefault();
+			saveTimeout( timeoutForm );
 		} );
 	}
 

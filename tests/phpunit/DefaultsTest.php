@@ -8,6 +8,9 @@
 
 namespace Performant\CircuitBreaker\Tests;
 
+use Performant\CircuitBreaker\Plugin;
+use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Request\TimeoutLimiter;
 use WP_Error;
 
 /**
@@ -122,5 +125,73 @@ class DefaultsTest extends GateTestCase {
 
 		$this->assertNotContains( 'open', $states );
 		$this->assertSame( 100, $this->lab->calls( self::HOST ) );
+	}
+
+	/**
+	 * Sets up F13 with a host that answers in 2.5 s: a call with a timeout under 2.5 s times out, any other succeeds.
+	 *
+	 * @return TimeoutLimiter The limiter, to be unregistered by the test.
+	 */
+	private function slow_but_working_host(): TimeoutLimiter {
+		( new Mode() )->update_timeout( true, 2 );
+		Plugin::limiter()->unregister();
+		$limiter = new TimeoutLimiter( $this->store, $this->clock );
+		$limiter->register();
+		$timeout = $this->timeout();
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) use ( $timeout ) {
+				$answer = (float) $args['timeout'] < 2.5 ? $timeout : array(
+					'headers'  => array(),
+					'body'     => '',
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+				);
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook, as the lab fires it.
+				do_action( 'http_api_debug', $answer, 'response', 'WpOrg\\Requests\\Requests', $args, $url );
+				return $answer;
+			},
+			5,
+			3
+		);
+		return $limiter;
+	}
+
+	public function test_a_slow_but_working_host_is_never_shortened_and_never_trips() {
+		$limiter = $this->slow_but_working_host();
+		$states  = array();
+		for ( $i = 0; $i < 30; $i++ ) {
+			wp_remote_get( 'https://' . self::HOST . '/x', array( 'timeout' => 30 ) );
+			$states[] = $this->state();
+			$this->clock->advance( 1 );
+		}
+		$limiter->unregister();
+		Plugin::limiter()->register();
+
+		// Every answer is a success, which empties the failure count: the host never has the two failures F13 waits for.
+		$this->assertNotContains( 'open', $states );
+		$this->assertSame( array(), $this->store->get( self::HOST )['failures'] );
+	}
+
+	public function test_a_slow_host_that_also_failed_twice_is_cut_off_and_trips_on_the_fifth_failure() {
+		$limiter = $this->slow_but_working_host();
+		$record  = $this->store->get( self::HOST );
+
+		$record['failures'] = array( $this->clock->__invoke() - 2, $this->clock->__invoke() - 1 );
+		$this->store->put( self::HOST, $record );
+		$states = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			wp_remote_get( 'https://' . self::HOST . '/x', array( 'timeout' => 30 ) );
+			$states[] = $this->state();
+			$this->clock->advance( 1 );
+		}
+		$limiter->unregister();
+		Plugin::limiter()->register();
+
+		// Shortened to 2 s, the 2.5 s answer is cut off each time and counts as a failure: two earlier plus three.
+		$this->assertSame( array( 'closed', 'closed', 'open' ), $states );
 	}
 }
