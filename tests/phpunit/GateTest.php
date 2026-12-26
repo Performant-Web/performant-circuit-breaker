@@ -109,6 +109,9 @@ class GateTest extends GateTestCase {
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
 	}
 
+	/**
+	 * The site's own address is protected twice (Gate's early return and NeverBlock::reason()); this test fails only when both are removed.
+	 */
 	public function test_cron_spawn_and_rest_loopback_reach_the_lab_when_the_home_host_is_open() {
 		$this->set_mode( 'all' );
 		$home = wp_parse_url( home_url(), PHP_URL_HOST );
