@@ -74,15 +74,16 @@ final class Trips {
 	/**
 	 * Buffer one row for a transition. Hooked to perfbreaker_transition.
 	 *
-	 * @param string              $host   Normalised host.
-	 * @param string              $event  Event name.
-	 * @param array<string,mixed> $record The host's record.
+	 * @param string $host   Normalised host.
+	 * @param string $event  Event name.
+	 * @param mixed  $record The host's record; anything that is not an array counts as empty.
 	 */
 	public function record( $host, $event, $record = array() ): void {
 		if ( ! in_array( $event, self::EVENTS, true ) ) {
 			return;
 		}
-				$detail = in_array( $event, array( 'tripped', 'reopened' ), true ) ? (string) ( $record['last_error'] ?? '' ) : '';
+		$record = is_array( $record ) ? $record : array();
+		$detail = in_array( $event, array( 'tripped', 'reopened' ), true ) ? (string) ( $record['last_error'] ?? '' ) : '';
 
 		global $wpdb;
 		$this->buffer[] = array(
@@ -115,16 +116,19 @@ final class Trips {
 		global $wpdb;
 		$limits   = $this->limits();
 		$last_id  = array();
+		$failed   = false;
 		$suppress = $wpdb->suppress_errors( true );
 		foreach ( $rows as $row ) {
 			$table = $row['table'];
 			unset( $row['table'] );
 			if ( false === $wpdb->insert( $table, $row ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table.
+				// A failed insert ends this request's writes and pruning; rows already written stay. Pruning after a partial write would delete history the request cannot replace.
+				$failed = true;
 				break;
 			}
 			$last_id[ $table ] = (int) $wpdb->insert_id;
 		}
-		if ( $last_id ) {
+		if ( $last_id && ! $failed ) {
 			$cutoff = gmdate( 'Y-m-d H:i:s', (int) call_user_func( $this->now ) - $limits['days'] * DAY_IN_SECONDS );
 			foreach ( $last_id as $table => $id ) {
 				$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE recorded_at < %s OR id <= %d", $cutoff, $id - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
