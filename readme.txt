@@ -51,6 +51,7 @@ The same text is offered in Settings → Privacy → Policy Guide. No personal d
 
 = 0.1.0 =
 * In development.
+* Reset and `wp circuit-breaker reset` answer 409 while a trial call to the host is running, and change nothing. Try now on an open host is logged as a trial, then closed or reopened. Saving settings reports a failed host-list save.
 * Adds the privacy policy suggestion text, and a "Keep the trip log when the plugin is deleted" setting (off by default).
 * Adds Copy diagnostics: a plain-text block with no personal data, on Tools → Circuit Breaker and in Site Health → Info.
 * Adds the early loader: one file in mu-plugins, installed and removed from Tools → Circuit Breaker, so calls made while other plugins load are seen. Uninstall removes it.

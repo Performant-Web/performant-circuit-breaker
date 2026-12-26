@@ -171,7 +171,7 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 
 | # | Component | Responsibility | Depends on |
 | --- | --- | --- | --- |
-| 1 | `Request\Gate` | `pre_http_request`: decide pass, block or trial | Policy, State |
+| 1 | `Request\Gate` | `pre_http_request`: decide pass, block or trial; `mark_trial()` lets an owner's Try now through an open host | Policy, State |
 | 2 | `Request\Observer` | `http_api_debug`: measure and classify the result | Classifier, Recorder |
 | 3 | `Request\Classifier` | failure, success or ignore (§6 rule 10); timeouts | none |
 | 4 | `Host\Normaliser` | host name only (lower-case, no port, no path or query) | none |
@@ -186,6 +186,9 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | 13 | `Log\Trips` | trip, trial and recovery events with retention | C6 |
 | 14 | `Log\Requests` (v0.2) | one row per outside call (host, plugin, time, duration, result), buffered and written in one batch at shutdown; prunes with the trip log's limits; no URL, path, query or body | C6, Recorder |
 | 15 | `Admin\RequestLogTab` (v0.2) | the "Request log" tab on the Circuit Breaker screen: paged list, 50 rows a page, empty, error and permission states | Requests, C3 |
+| 16 | `Rest\Routes` | the REST routes: `try`, `reset` (409 while a trial holds the host's lock, else closes it), `settings` (validates everything before saving; returns the save error); one host-row shape | Store, Mode, NeverBlock, Probe, HostRow |
+| 17 | `Request\Probe` | "Try now": one HEAD over HTTPS to a known host, trial timeout, under the trial lock; an open host fires `trial` before the call, as Gate does | Store, Gate, Classifier |
+| 18 | `Admin\HostRow` | one row shape and its `status` values `never_blocked`, `watching`, `paused`, `would_pause`, shared by the screen, REST and WP-CLI | Policy |
 
 **Defaults** (proposed, not measured; every one is a setting or filter, and §12 tests them with a failing and a flaky test host):
 
@@ -242,6 +245,9 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | `src/Caller/Resolver` | F5 | administrator |
 | `src/Admin/HostsScreen` | F2, F5, F6, F9 | administrator |
 | `src/Cli/Command` | F10 | WP-CLI |
+| `src/Rest/Routes` | F5, F10 | administrator |
+| `src/Request/Probe` | F4, F5 | administrator |
+| `src/Admin/HostRow` | F5, F10 | administrator |
 | `src/Loader/MuInstaller` | F7 | administrator |
 | `src/Log/Trips` | F4, F11 | administrator |
 | `src/Log/Requests`, `src/Admin/RequestLogTab` (v0.2) | F12 | administrator |

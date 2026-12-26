@@ -39,7 +39,6 @@ class RestRoutesTest extends WP_UnitTestCase {
 		do_action( 'rest_api_init', $wp_rest_server );
 		delete_option( Mode::OPTION );
 		delete_option( 'perfbreaker_never_block' );
-		delete_option( 'perfbreaker_keep_data' );
 		$this->lab = new HttpLab();
 		$this->lab->install();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -146,6 +145,57 @@ class RestRoutesTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $fired );
 	}
 
+	public function test_reset_while_a_trial_runs_is_409_and_changes_nothing() {
+		$this->open_host();
+		Plugin::store()->acquire_lock( self::HOST );
+		$before = Plugin::store()->get( self::HOST );
+		$fired  = 0;
+		$count  = function () use ( &$fired ) {
+			++$fired;
+		};
+		add_action( 'perfbreaker_transition', $count, 10, 2 );
+
+		$response = $this->post( '/hosts/' . self::HOST . '/reset' );
+		remove_action( 'perfbreaker_transition', $count, 10 );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfbreaker_trial_running', $response->get_data()['code'] );
+		$this->assertSame( $before, Plugin::store()->get( self::HOST ) );
+		$this->assertSame( 0, $fired );
+	}
+
+	public function test_try_now_on_an_open_host_fires_trial_then_closed() {
+		( new Mode() )->update( 'all' );
+		$this->open_host();
+		$events = array();
+		$log    = function ( $host, $event ) use ( &$events ) {
+			$events[] = $event;
+		};
+		add_action( 'perfbreaker_transition', $log, 10, 2 );
+
+		$response = $this->post( '/hosts/' . self::HOST . '/try' );
+		remove_action( 'perfbreaker_transition', $log, 10 );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'trial', 'closed' ), $events );
+	}
+
+	public function test_try_now_on_a_closed_host_fires_no_trial() {
+		( new Mode() )->update( 'all' );
+		Plugin::store()->put( self::HOST, array_merge( Store::fresh_record(), array( 'state' => 'closed' ) ) );
+		$events = array();
+		$log    = function ( $host, $event ) use ( &$events ) {
+			$events[] = $event;
+		};
+		add_action( 'perfbreaker_transition', $log, 10, 2 );
+
+		$response = $this->post( '/hosts/' . self::HOST . '/try' );
+		remove_action( 'perfbreaker_transition', $log, 10 );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'trial', $events );
+	}
+
 	public function test_settings_saves_mode_and_chosen() {
 		$response = $this->post(
 			'/settings',
@@ -174,40 +224,5 @@ class RestRoutesTest extends WP_UnitTestCase {
 		$this->assertSame( 'bad host', $response->get_data()['data']['host'] );
 		$this->assertSame( 'off', ( new Mode() )->current() );
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
-	}
-
-	public function test_settings_keep_data_true_saves_1_and_false_deletes_it() {
-		$response = $this->post( '/settings', array( 'keep_data' => true ) );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( $response->get_data()['keep_data'] );
-		$this->assertSame( '1', get_option( 'perfbreaker_keep_data' ) );
-
-		$response = $this->post( '/settings', array( 'keep_data' => false ) );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertFalse( $response->get_data()['keep_data'] );
-		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
-	}
-
-	public function test_settings_with_a_non_boolean_keep_data_saves_nothing() {
-		$response = $this->post(
-			'/settings',
-			array(
-				'mode'      => 'all',
-				'keep_data' => 'yes',
-			)
-		);
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
-		$this->assertSame( 'off', ( new Mode() )->current() );
-		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
-	}
-
-	public function test_without_manage_options_keep_data_is_not_saved() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$this->assertSame( 403, $this->post( '/settings', array( 'keep_data' => true ) )->get_status() );
-		wp_set_current_user( 0 );
-		$this->assertSame( 401, $this->post( '/settings', array( 'keep_data' => true ) )->get_status() );
-		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
 	}
 }

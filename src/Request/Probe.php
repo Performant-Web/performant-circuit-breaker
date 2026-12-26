@@ -43,6 +43,19 @@ final class Probe {
 	}
 
 	/**
+	 * The answer while a trial holds the host's lock; shared with Reset.
+	 *
+	 * @return WP_Error 409.
+	 */
+	public static function trial_running(): WP_Error {
+		return new WP_Error(
+			'perfbreaker_trial_running',
+			__( 'A trial call to this host is already under way.', 'performant-circuit-breaker' ),
+			array( 'status' => 409 )
+		);
+	}
+
+	/**
 	 * Makes one call to the host.
 	 *
 	 * @param string $host Normalised host with a record.
@@ -53,17 +66,16 @@ final class Probe {
 		$gate  = $this->gate ?? Plugin::gate();
 
 		if ( ! $store->acquire_lock( $host ) ) {
-			return new WP_Error(
-				'perfbreaker_trial_running',
-				__( 'A trial call to this host is already under way.', 'performant-circuit-breaker' ),
-				array( 'status' => 409 )
-			);
+			return self::trial_running();
 		}
 
 		$url     = 'https://' . $host . '/';
 		$timeout = (float) ( new Recorder( $store ) )->thresholds()['trial_timeout'];
-		if ( 'open' === $store->get( $host )['state'] ) {
+		$record  = $store->get( $host );
+		if ( 'open' === $record['state'] ) {
+			// Same trail as Gate::decide_trial(): tripped, trial, then closed or reopened (F11).
 			$gate->mark_trial( $url );
+			do_action( 'perfbreaker_transition', $host, 'trial', $record );
 		}
 
 		$start    = microtime( true );

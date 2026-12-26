@@ -165,6 +165,9 @@ final class Command {
 			return self::failure( $host );
 		}
 		$row = Routes::reset_host( $host );
+		if ( is_wp_error( $row ) ) {
+			return self::failure( $row );
+		}
 		/* translators: 1: host, 2: status code. */
 		return self::result( true, sprintf( __( '%1$s reset. Status: %2$s.', 'performant-circuit-breaker' ), $host, $row['status'] ) );
 	}
