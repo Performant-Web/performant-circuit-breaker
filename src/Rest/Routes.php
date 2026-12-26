@@ -177,17 +177,25 @@ final class Routes {
 		if ( is_wp_error( $host ) ) {
 			return $host;
 		}
-		return new WP_REST_Response( array( 'row' => self::reset_host( $host ) ) );
+		$row = self::reset_host( $host );
+		if ( is_wp_error( $row ) ) {
+			return $row;
+		}
+		return new WP_REST_Response( array( 'row' => $row ) );
 	}
 
 	/**
 	 * Closes a known host's circuit and fires perfbreaker_transition `reset`. Shared with WP-CLI.
+	 * Takes the host's trial lock first, so a Reset never lands during a running trial.
 	 *
 	 * @param string $host Normalised host.
-	 * @return array<string, mixed> The host's new row.
+	 * @return array<string, mixed>|WP_Error The host's new row; 409 while a trial runs.
 	 */
-	public static function reset_host( string $host ): array {
-		$store                   = Plugin::store();
+	public static function reset_host( string $host ) {
+		$store = Plugin::store();
+		if ( ! $store->acquire_lock( $host ) ) {
+			return Probe::trial_running();
+		}
 		$record                  = $store->get( $host );
 		$record['state']         = 'closed';
 		$record['failures']      = array();
@@ -198,6 +206,7 @@ final class Routes {
 		$store->put( $host, $record );
 
 		do_action( 'perfbreaker_transition', $host, 'reset', $record );
+		$store->release_lock( $host );
 
 		return HostRow::from_record( $host, $record );
 	}
@@ -230,7 +239,10 @@ final class Routes {
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}
-		$policy->save( $input );
+		$saved = $policy->save( $input );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
 		if ( $request->has_param( 'keep_data' ) ) {
 			self::save_keep_data( (bool) $request['keep_data'] );
 		}

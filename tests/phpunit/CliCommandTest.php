@@ -137,6 +137,18 @@ class CliCommandTest extends WP_UnitTestCase {
 		$this->assertFalse( Command::reset_host( 'unknown.example.test' )['ok'] );
 	}
 
+	public function test_reset_while_a_trial_runs_fails_and_changes_nothing() {
+		$this->put( self::HOST, 'open', 0 );
+		$before = Plugin::store()->get( self::HOST );
+		Plugin::store()->acquire_lock( self::HOST );
+
+		$result = Command::reset_host( self::HOST );
+
+		$this->assertFalse( $result['ok'] );
+		$this->assertStringContainsString( 'already under way', $result['lines'][0] );
+		$this->assertSame( $before, Plugin::store()->get( self::HOST ) );
+	}
+
 	public function test_mode_saves_and_rejects() {
 		$this->assertTrue( Command::mode_command( 'chosen', 'a.example.test' )['ok'] );
 		$mode = new Mode();
