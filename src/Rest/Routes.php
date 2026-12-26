@@ -235,17 +235,21 @@ final class Routes {
 		if ( ! $store->acquire_lock( $host ) ) {
 			return Probe::trial_running();
 		}
-		$record                  = $store->get( $host );
-		$record['state']         = 'closed';
-		$record['failures']      = array();
-		$record['pause']         = 0;
-		$record['opened_at']     = 0;
-		$record['next_trial_at'] = 0;
-		$record['changed_at']    = time();
-		$store->put( $host, $record );
+		try {
+			$record                  = $store->get( $host );
+			$record['state']         = 'closed';
+			$record['failures']      = array();
+			$record['pause']         = 0;
+			$record['opened_at']     = 0;
+			$record['next_trial_at'] = 0;
+			$record['changed_at']    = time();
+			$store->put( $host, $record );
 
-		do_action( 'perfbreaker_transition', $host, 'reset', $record );
-		$store->release_lock( $host );
+			do_action( 'perfbreaker_transition', $host, 'reset', $record );
+		} finally {
+			// Release on a throw too: a stuck lock blocks Reset and Try now for Store::LOCK_TTL.
+			$store->release_lock( $host );
+		}
 
 		return HostRow::from_record( $host, $record );
 	}
