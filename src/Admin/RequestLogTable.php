@@ -134,6 +134,8 @@ final class RequestLogTable extends \WP_List_Table {
 				return __( 'Blocked, no network call', 'performant-circuit-breaker' );
 			case 'timeout':
 				return __( 'Timed out', 'performant-circuit-breaker' );
+			case 'timeout_shortened':
+				return __( 'Timeout, shortened', 'performant-circuit-breaker' );
 			case 'connect':
 				return __( 'Connection failed', 'performant-circuit-breaker' );
 			case 'dns':

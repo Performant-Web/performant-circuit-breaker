@@ -57,6 +57,13 @@ final class Observer {
 	private $gate;
 
 	/**
+	 * The limiter that knows which call had its timeout shortened; the plugin's own when null.
+	 *
+	 * @var TimeoutLimiter|null
+	 */
+	private $limiter;
+
+	/**
 	 * Returns the current Unix time.
 	 *
 	 * @var callable|null
@@ -73,12 +80,14 @@ final class Observer {
 	/**
 	 * Constructor.
 	 *
-	 * @param Store|null    $store The host store; defaults to the plugin's.
-	 * @param Gate|null     $gate  The gate; defaults to the plugin's.
-	 * @param callable|null $now   Returns the current Unix time; defaults to time().
-	 * @param Requests|null $requests The request log; defaults to the plugin's.
+	 * @param Store|null          $store    The host store; defaults to the plugin's.
+	 * @param Gate|null           $gate     The gate; defaults to the plugin's.
+	 * @param callable|null       $now      Returns the current Unix time; defaults to time().
+	 * @param Requests|null       $requests The request log; defaults to the plugin's.
+	 * @param TimeoutLimiter|null $limiter  The timeout limiter; defaults to the plugin's.
 	 */
-	public function __construct( ?Store $store = null, ?Gate $gate = null, ?callable $now = null, ?Requests $requests = null ) {
+	public function __construct( ?Store $store = null, ?Gate $gate = null, ?callable $now = null, ?Requests $requests = null, ?TimeoutLimiter $limiter = null ) {
+		$this->limiter  = $limiter;
 		$this->store    = $store;
 		$this->gate     = $gate;
 		$this->now      = $now;
@@ -131,6 +140,7 @@ final class Observer {
 
 		list( $start, $timeout ) = $this->take( (string) $url, $args );
 		$trial                   = ( $this->gate ?? Plugin::gate() )->finish( (string) $url );
+		$limit                   = ( $this->limiter ?? Plugin::limiter() )->finish( (string) $url );
 		$host                    = Normaliser::from_url( (string) $url );
 		if ( null === $host || $this->policy()->is_own_site( $host ) ) {
 			return;
@@ -138,8 +148,14 @@ final class Observer {
 
 		$elapsed = null === $start ? 0.0 : microtime( true ) - $start;
 		$result  = Classifier::classify( $response, $elapsed, $timeout );
-		$store   = $this->store();
-		$known   = isset( $store->all()[ $host ] );
+		$text    = $this->result_text( $response, $result );
+		if ( null !== $limit && 'timeout' === $result['reason'] && Classifier::OUTCOME_FAILURE === $result['outcome'] ) {
+			$result['error'] .= sprintf( ' (shortened timeout: %d s)', $limit );
+			$text             = 'timeout_shortened';
+		}
+
+		$store = $this->store();
+		$known = isset( $store->all()[ $host ] );
 
 		// A reachable host is listed even when nothing is counted (F1), so the screen can show it.
 		if ( ! $known ) {
@@ -153,7 +169,7 @@ final class Observer {
 		}
 
 		$duration_ms = (int) round( $elapsed * 1000 );
-		( $this->requests ?? Plugin::requests() )->add( $host, (string) $store->get( $host )['plugin'], $duration_ms, $this->result_text( $response, $result ) );
+		( $this->requests ?? Plugin::requests() )->add( $host, (string) $store->get( $host )['plugin'], $duration_ms, $text );
 	}
 
 	/**
