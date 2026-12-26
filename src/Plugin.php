@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker;
 
+use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
@@ -93,6 +94,20 @@ final class Plugin {
 	}
 
 	/**
+	 * Declares HPOS and block checkout compatible with WooCommerce (SPEC §11).
+	 *
+	 * Only runs when WooCommerce is loaded. The plugin reads no order data, so both are safe to declare.
+	 */
+	public static function declare_woocommerce_compatibility(): void {
+		if ( ! class_exists( FeaturesUtil::class ) ) {
+			return;
+		}
+		foreach ( array( 'custom_order_tables', 'cart_checkout_blocks' ) as $feature ) {
+			FeaturesUtil::declare_compatibility( $feature, PERFBREAKER_FILE, true );
+		}
+	}
+
+	/**
 	 * Hook everything up, once.
 	 */
 	public static function boot(): void {
@@ -108,6 +123,7 @@ final class Plugin {
 		Lifecycle::register();
 		Admin\PrivacyText::register();
 		add_action( 'rest_api_init', array( new Rest\Routes(), 'register' ) );
+		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 		if ( is_admin() ) {
 			( new Admin\HostsScreen() )->register();
 			( new Admin\Diagnostics() )->register();
