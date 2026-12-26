@@ -1,0 +1,138 @@
+/**
+ * Tools → Circuit Breaker: Try now and Reset on each row, and the Settings form (SPEC F5, F2, F6).
+ * Plain script, no build step; it talks to the plugin's REST routes with wp.apiFetch.
+ */
+( function () {
+	const config = window.perfbreakerScreen;
+	const apiFetch = window.wp.apiFetch;
+
+	function el( tag, className, text ) {
+		const node = document.createElement( tag );
+		if ( className ) {
+			node.className = className;
+		}
+		if ( text !== undefined ) {
+			node.textContent = text;
+		}
+		return node;
+	}
+
+	function statusLabel( row ) {
+		if ( row.status === 'paused' ) {
+			const time = new Date( row.next_trial_at * 1000 ).toLocaleTimeString( [], { hour: 'numeric', minute: '2-digit' } );
+			return config.labels.paused.replace( '%s', time );
+		}
+		return config.labels[ row.status ] || config.labels.watching;
+	}
+
+	function showRowError( tr, message ) {
+		const cell = tr.querySelector( '.column-actions' );
+		const old = cell.querySelector( '.notice-error' );
+		if ( old ) {
+			old.remove();
+		}
+		const notice = el( 'div', 'notice notice-error inline' );
+		notice.appendChild( el( 'p', '', message ) );
+		cell.appendChild( notice );
+	}
+
+	/** Replaces the cells that a trial or a reset can change. The calling plugin stays as it is. */
+	function updateRow( tr, row ) {
+		const pausing = row.status === 'paused' || row.status === 'would_pause';
+		const status = tr.querySelector( '.column-status' );
+		const cause = status.querySelector( '.perfbreaker-cause' );
+		status.querySelector( '.perfbreaker-status' ).textContent = statusLabel( row );
+		if ( cause && ! pausing ) {
+			cause.remove();
+		}
+
+		const error = tr.querySelector( '.column-last_error' );
+		error.textContent = row.last_error || config.none;
+		if ( row.last_error && row.last_error_at * 1000 > Date.now() - 60000 ) {
+			error.appendChild( el( 'br' ) );
+			error.appendChild( el( 'span', 'description', config.justNow ) );
+		}
+
+		const reset = tr.querySelector( '[data-action="reset"]' );
+		if ( reset && ! pausing ) {
+			reset.remove();
+		}
+		const old = tr.querySelector( '.column-actions .notice-error' );
+		if ( old ) {
+			old.remove();
+		}
+	}
+
+	function act( button ) {
+		const tr = button.closest( 'tr' );
+		const label = button.textContent;
+		button.disabled = true;
+		if ( button.dataset.action === 'try' ) {
+			button.textContent = config.trying;
+		}
+		apiFetch( {
+			path: `${ config.path }/hosts/${ encodeURIComponent( tr.dataset.host ) }/${ button.dataset.action }`,
+			method: 'POST',
+		} )
+			.then( ( response ) => updateRow( tr, response.row ) )
+			.catch( ( error ) => showRowError( tr, error.message || String( error ) ) )
+			.finally( () => {
+				button.disabled = false;
+				button.textContent = label;
+			} );
+	}
+
+	function lines( value ) {
+		return value.split( '\n' ).map( ( line ) => line.trim() ).filter( Boolean );
+	}
+
+	function showSettingsNotice( type, message ) {
+		const holder = document.getElementById( 'perfbreaker-settings-notice' );
+		holder.textContent = '';
+		const notice = el( 'div', `notice notice-${ type } inline` );
+		notice.appendChild( el( 'p', '', message ) );
+		holder.appendChild( notice );
+	}
+
+	function save( form ) {
+		const data = {
+			mode: form.querySelector( 'input[name="mode"]:checked' )?.value || 'off',
+			chosen: lines( form.elements.chosen.value ),
+			never_block: lines( form.elements.never_block.value ),
+			unprotected: Array.from( form.querySelectorAll( 'input[name="protected"]' ) )
+				.filter( ( box ) => ! box.checked )
+				.map( ( box ) => box.value ),
+		};
+		const submit = form.querySelector( '[type="submit"]' );
+		submit.disabled = true;
+		apiFetch( { path: `${ config.path }/settings`, method: 'POST', data } )
+			.then( () => showSettingsNotice( 'success', config.saved ) )
+			.catch( ( error ) => showSettingsNotice( 'error', error.message || String( error ) ) )
+			.finally( () => {
+				submit.disabled = false;
+			} );
+	}
+
+	function toggleChosen( form ) {
+		const chosen = form.querySelector( '.perfbreaker-chosen' );
+		chosen.hidden = form.querySelector( 'input[name="mode"]:checked' )?.value !== 'chosen';
+	}
+
+	document.addEventListener( 'click', ( event ) => {
+		const button = event.target.closest( '.perfbreaker-action' );
+		if ( button ) {
+			event.preventDefault();
+			act( button );
+		}
+	} );
+
+	const form = document.getElementById( 'perfbreaker-settings' );
+	if ( form ) {
+		toggleChosen( form );
+		form.addEventListener( 'change', () => toggleChosen( form ) );
+		form.addEventListener( 'submit', ( event ) => {
+			event.preventDefault();
+			save( form );
+		} );
+	}
+}() );

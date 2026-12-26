@@ -107,6 +107,9 @@ final class Plugin {
 		self::observer()->register();
 		Lifecycle::register();
 		add_action( 'rest_api_init', array( new Rest\Routes(), 'register' ) );
+		if ( is_admin() ) {
+			( new Admin\HostsScreen() )->register();
+		}
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'circuit-breaker', Cli\Command::class );
 		}

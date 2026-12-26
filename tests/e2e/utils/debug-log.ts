@@ -115,3 +115,15 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfbreaker-security-probe.php'
 	);
 }
+
+/**
+ * Test-only fake host (tests/e2e/fixtures/fake-host.php, #24): `on` copies it into the tests site's
+ * mu-plugins, so calls to `*.example.test` get a 200; `off` removes it.
+ */
+export function fakeHost( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? 'mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-circuit-breaker/tests/e2e/fixtures/fake-host.php wp-content/mu-plugins/perfbreaker-fake-host.php'
+			: 'rm -f wp-content/mu-plugins/perfbreaker-fake-host.php'
+	);
+}

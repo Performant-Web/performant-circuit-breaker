@@ -1,0 +1,157 @@
+<?php
+/**
+ * Tools → Circuit Breaker: the hosts, the blocking mode and the never-block lists.
+ *
+ * @package Performant\CircuitBreaker
+ */
+
+namespace Performant\CircuitBreaker\Admin;
+
+use Performant\CircuitBreaker\Lifecycle;
+use Performant\CircuitBreaker\Plugin;
+use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\Rest\Routes;
+
+/**
+ * SPEC F5, F9, §9 component 10, §11. Order: the F9 notice, warnings, the table, then Settings.
+ */
+final class HostsScreen {
+
+	const SLUG = 'performant-circuit-breaker';
+
+	/**
+	 * Other plugins that block outside calls (SPEC §11), by folder.
+	 */
+	const OTHER_BLOCKERS = array( 'http-requests-manager', 'reqlock', 'netshield-blocker', 'blackswan-block-external-request' );
+
+	/**
+	 * The screen's hook suffix, once added.
+	 *
+	 * @var string
+	 */
+	private string $hook = '';
+
+	/**
+	 * Hooks the menu entry.
+	 */
+	public function register(): void {
+		add_action( 'admin_menu', array( $this, 'add_menu' ) );
+	}
+
+	/**
+	 * Adds the one submenu under Tools, and its script on this screen only.
+	 */
+	public function add_menu(): void {
+		$hook = add_management_page(
+			__( 'Circuit Breaker', 'performant-circuit-breaker' ),
+			__( 'Circuit Breaker', 'performant-circuit-breaker' ),
+			'manage_options',
+			self::SLUG,
+			array( $this, 'render' )
+		);
+		if ( is_string( $hook ) ) {
+			$this->hook = $hook;
+			add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
+		}
+	}
+
+	/**
+	 * Loads the script on this screen only (design-guidance 8).
+	 *
+	 * @param string $hook_suffix The current screen's hook.
+	 */
+	public function enqueue( string $hook_suffix ): void {
+		if ( $hook_suffix !== $this->hook ) {
+			return;
+		}
+		wp_enqueue_script( 'perfbreaker-hosts-screen', plugins_url( 'assets/hosts-screen.js', PERFBREAKER_FILE ), array( 'wp-api-fetch' ), PERFBREAKER_VERSION, true );
+		wp_localize_script(
+			'perfbreaker-hosts-screen',
+			'perfbreakerScreen',
+			array(
+				'path'    => '/' . Routes::NAMESPACE,
+				'trying'  => __( 'Trying…', 'performant-circuit-breaker' ),
+				'saved'   => __( 'Settings saved.', 'performant-circuit-breaker' ),
+				'none'    => __( 'None', 'performant-circuit-breaker' ),
+				'labels'  => array(
+					'watching'      => __( 'Watching', 'performant-circuit-breaker' ),
+					'would_pause'   => __( 'Would be paused', 'performant-circuit-breaker' ),
+					'never_blocked' => __( 'Never blocked', 'performant-circuit-breaker' ),
+					/* translators: %s: the time the next trial call is due. */
+					'paused'        => __( 'Paused until %s', 'performant-circuit-breaker' ),
+				),
+				'justNow' => __( 'just now', 'performant-circuit-breaker' ),
+			)
+		);
+	}
+
+	/**
+	 * Renders the page.
+	 */
+	public function render(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-circuit-breaker' ), 403 );
+		}
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$plugins = get_plugins();
+		$policy  = new NeverBlock();
+		$mode    = new Mode();
+		$table   = new HostsTable( self::names_by_folder( $plugins ) );
+		$table->load( Plugin::store()->all(), $policy, $mode );
+
+		echo '<div class="wrap"><h1>' . esc_html__( 'Circuit Breaker', 'performant-circuit-breaker' ) . '</h1>';
+		echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Calls made with raw cURL, SDKs with their own client, or from the browser are not seen.', 'performant-circuit-breaker' ) . '</p></div>';
+		foreach ( $this->warnings( $plugins ) as $warning ) {
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( $warning ) . '</p></div>';
+		}
+		echo '<form method="get"><input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '">';
+		$table->display();
+		echo '</form>';
+		( new SettingsForm( $mode, $policy ) )->render();
+		echo '</div>';
+	}
+
+	/**
+	 * The warnings that apply now.
+	 *
+	 * @param array<string, array<string, string>> $plugins Installed plugins, from get_plugins().
+	 * @return string[]
+	 */
+	private function warnings( array $plugins ): array {
+		$warnings = array();
+		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
+			$folder = strtok( (string) $file, '/' );
+			if ( in_array( $folder, self::OTHER_BLOCKERS, true ) ) {
+				$name       = $plugins[ $file ]['Name'] ?? $folder;
+				$warnings[] = sprintf(
+					/* translators: %s: the other plugin's name. */
+					__( '%s also blocks outside calls. Two blockers can hide each other\'s results.', 'performant-circuit-breaker' ),
+					$name
+				);
+			}
+		}
+		if ( (int) get_option( Lifecycle::VERSION_OPTION, 0 ) < Lifecycle::DB_VERSION ) {
+			$warnings[] = __( 'The trip log table could not be created. Deactivate and activate the plugin to try again.', 'performant-circuit-breaker' );
+		}
+		return $warnings;
+	}
+
+	/**
+	 * Plugin names keyed by folder.
+	 *
+	 * @param array<string, array<string, string>> $plugins Installed plugins, from get_plugins().
+	 * @return array<string, string>
+	 */
+	private static function names_by_folder( array $plugins ): array {
+		$names = array();
+		foreach ( $plugins as $file => $data ) {
+			if ( str_contains( $file, '/' ) ) {
+				$names[ (string) strtok( $file, '/' ) ] = (string) ( $data['Name'] ?? '' );
+			}
+		}
+		return array_filter( $names );
+	}
+}
