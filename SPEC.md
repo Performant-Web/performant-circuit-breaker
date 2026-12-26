@@ -66,6 +66,8 @@ Core's `WP_HTTP_BLOCK_EXTERNAL` and `WP_ACCESSIBLE_HOSTS` constants block all, o
 | Block or allow by plugin | later | §7 |
 | Block all but wordpress.org | not doing: core's `WP_ACCESSIBLE_HOSTS` does it | §7 |
 | Must-use loader to catch early calls | v0.1 | F7 |
+| Per-request timeout lowered for a failing host (the row "Per-request timeout lowered (2 s)" above, now written) | v0.2 | F13 |
+| Block or allow by plugin (the row "Block or allow by plugin" above, now written) | v0.2 | F14 |
 
 ## 5. Search keywords
 
@@ -105,6 +107,12 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | Must-use loader (owner action) so early calls are seen | yes |
 | Own failure log with retention and cap | yes |
 | Copy diagnostics (CORE C8) | yes |
+
+| Capability | In v0.2 |
+| --- | --- |
+| Outbound request log: one row per outside call, host and counts only (F12) | yes |
+| Shorter timeout for a host that has started failing, off by default (F13) | yes |
+| Rules per calling plugin: never block its calls, or pause its calls to a failing host (F14) | yes |
 
 **Not doing (v1), and why:**
 - Calls not made through the WordPress HTTP API: raw cURL, SDKs with their own client, `file_get_contents`, calls from the browser. The plugin cannot see them; the screen says so (F9).
@@ -164,6 +172,23 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
    - [ ] Given no calls recorded yet, then the empty state says that outside calls made through the WordPress HTTP API are listed from now on, and the F9 notice is shown.
    - [ ] Given the log table cannot be read, then the tab shows an error notice that names the table; it never shows an empty table in its place.
    - [ ] Given a user without `manage_options`, then the tab and its REST data are refused, as in F5.
+13. **F13. Shorter timeout for a failing host (v0.2).** Screen → Settings → "Shorten the timeout for a host that is starting to fail" (off by default).
+   - [ ] Given the setting is off, or the mode is "off", then no call's timeout is changed, ever (§6 rule 1).
+   - [ ] Given the setting is on, mode "all", and a host with 2 failures in the window (not yet Open), when code calls it with a 30 s timeout, then the call goes out with a 2 s timeout, and the row says "Timeout shortened".
+   - [ ] Given the same host and a call that asks for 1 s, then the timeout stays 1 s: the limit only lowers, never raises.
+   - [ ] Given a host with no failures in the window, a host on any never-block list (the owner's, WordPress.org, the site's own address, a payment host), a trial call, or a streamed download (`stream` set), then its timeout is never changed.
+   - [ ] Given mode "chosen hosts" and the failing host not chosen, then its timeout is not changed and its row shows "Would be paused".
+   - [ ] Given a shortened call times out, then it counts as a failure like any timeout and its logged error says the shortened limit was used (F12 shows the result "Timeout, shortened"); given it succeeds, then the count resets as in F3.
+   - [ ] Given a value outside 1–10 seconds is saved, then the save is refused with a message that names the allowed range; nothing is saved.
+   - [ ] Given a user without `manage_options` posts the setting, then the route refuses it.
+14. **F14. Rules per calling plugin (v0.2).** Screen → panel "Plugin rules": a list of the plugins seen making outside calls (the folder names F5 already shows), each with a choice: "No rule" (default), "Never block its calls", or "Pause its calls to a failing host".
+   - [ ] Given plugin `license-plugin` is set to "Never block its calls" and a host it calls is Open, when it calls that host, then the call goes through; given another plugin calls the same host, then that call is paused as before.
+   - [ ] Given plugin `chatty-plugin` is set to "Pause its calls to a failing host", mode "chosen hosts", and a failing host that is not chosen, then `chatty-plugin`'s calls to it are paused, other plugins' calls to it are not, and the paused call's `WP_Error` message names the host, the plugin and the minutes until the next trial.
+   - [ ] Given mode "off", then no plugin rule blocks anything: "Pause" rules show "Would be paused".
+   - [ ] Given a plugin set to "Pause" calls WordPress.org, the site's own address, a host on the owner's never-block list or a payment host, then the call goes through: the built-in lists and the owner's host list win over any plugin rule (§6 rules 2 to 5).
+   - [ ] Given the plugin cannot be told from the call stack ("unknown"), then no plugin rule applies to the call.
+   - [ ] Given no plugin has made an outside call yet, then the panel's empty state says plugins appear here after their first outside call; given a rule names a plugin no longer seen, then the rule is kept and shown as "Not seen lately", with a "Remove rule" button.
+   - [ ] Given a saved rule list that fails validation (an unknown choice, a folder name with a path), then nothing is saved and the panel shows the error; given a user without `manage_options`, then the panel and its REST route are refused.
 
 ## 9. Design
 
@@ -189,6 +214,9 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | 16 | `Rest\Routes` | the REST routes: `try`, `reset` (409 while a trial holds the host's lock, else closes it), `settings` (validates everything before saving; returns the save error); one host-row shape | Store, Mode, NeverBlock, Probe, HostRow |
 | 17 | `Request\Probe` | "Try now": one HEAD over HTTPS to a known host, trial timeout, under the trial lock; an open host fires `trial` before the call, as Gate does | Store, Gate, Classifier |
 | 18 | `Admin\HostRow` | one row shape and its `status` values `never_blocked`, `watching`, `paused`, `would_pause`, shared by the screen, REST and WP-CLI | Policy |
+| 19 | `Request\TimeoutLimiter` (v0.2) | `http_request_args` at a late priority: lowers a call's `timeout` for a host that has started failing (F13); never raises it, never touches a trial, a streamed download or a never-block host; reads state from the autoloaded option, 0 queries | Policy, State |
+| 20 | `Policy\PluginRules` (v0.2) | the owner's per-plugin choices (F14) and their place in the order of precedence: built-in lists, then the owner's host list, then "Never block its calls", then "Pause its calls", then mode; asks `Caller\Resolver` only for a call to a host that is not Closed | Settings, Resolver |
+| 21 | `Admin\PluginRulesPanel` (v0.2) | the "Plugin rules" panel and the F13 setting on the Circuit Breaker screen; empty, error and permission states; saved through `POST /settings` | PluginRules, C3 |
 
 **Defaults** (proposed, not measured; every one is a setting or filter, and §12 tests them with a failing and a flaky test host):
 
@@ -200,6 +228,8 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | Pause after a failed trial | doubles, up to 60 minutes | Stops hammering a host that stays down |
 | Trial timeout | 3 seconds | One trial cannot hang a page |
 | Log | 30 days, 1,000 rows | STANDARDS N8 |
+| Shortened timeout, v0.2 (F13) | off; 2 seconds once a host has 2 failures in the window; allowed 1 to 10 seconds | 2 s is the figure the closest competitor uses (§4); "2 failures" is half way to a trip. Proposed, not measured; `perfbreaker_thresholds` gains `lowered_timeout` and `lower_after` |
+| Plugin rules, v0.2 (F14) | none: every plugin "No rule" | A fresh install changes nothing (§6 rule 1) |
 
 **Payment hosts never blocked by default.** The shipped list covers the gateways below. Host names are written from each gateway's own documentation and **not yet re-read: the sources must be fetched and the list checked before v0.1 ships** (open question 1).
 
@@ -228,10 +258,12 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
 | "Keep data" (`perfbreaker_keep_data`, `'1'` or absent; the "Keep the trip log when the plugin is deleted" checkbox in the screen's Settings, saved through `POST /settings` `keep_data`) | option, autoload off | off | yes, unless "keep data" |
 | Early-loader file | `mu-plugins/performant-circuit-breaker-loader.php` | not written | yes, if we wrote it |
+| Shortened-timeout setting and plugin rules (v0.2) | new keys inside the existing mode-and-chosen-hosts option (no new option, so uninstall is unchanged); plugin folder names only | off, no rules | yes (with that option) |
 
 State is an option, not a transient or object-cache entry, so it survives without a persistent object cache. The option is autoloaded so a page that makes an outside call reads state in the same query WordPress already runs (0 added queries). It is written once at shutdown, and only when something changed.
 
 - **Hooks:** `pre_http_request` (priority 1), `http_api_debug`, `shutdown`; filters `perfbreaker_protected_hosts`, `perfbreaker_thresholds`, `perfbreaker_log_limits` (`days` 1–365, default 30; `rows` 100–10,000, default 1,000).
+- **Hooks, v0.2:** `http_request_args` (late priority, F13 only); the plugin-rule check runs inside the existing `pre_http_request` Gate, no new hook. A filter `perfbreaker_plugin_rules` lets code set or read the rules.
 - **REST:** `POST /performant-circuit-breaker/v1/hosts/<host>/try` and `/reset`, `POST /settings`; capability `manage_options`, nonce, schema-validated; host sanitised by Normaliser.
 - **Admin UI:** one submenu under Tools; native list table; empty, loading and error states; a plain notice "Calls made with raw cURL, SDKs with their own client, or from the browser are not seen"; each row's cause and fix with a link to the matching guide on performantweb.com.
 
@@ -251,6 +283,8 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | `src/Loader/MuInstaller` | F7 | administrator |
 | `src/Log/Trips` | F4, F11 | administrator |
 | `src/Log/Requests`, `src/Admin/RequestLogTab` (v0.2) | F12 | administrator |
+| `src/Request/TimeoutLimiter` (v0.2) | F13 | any request; settings as administrator |
+| `src/Policy/PluginRules`, `src/Admin/PluginRulesPanel` (v0.2) | F14 | administrator |
 
 ## 10. Performance budget
 
@@ -263,6 +297,8 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | Request log, v0.2 (F12): a request with no outside call | +0 queries, 0 rows written | a test with a query counter |
 | Request log, v0.2: a request that makes outside calls | at most one batched INSERT at shutdown, in addition to the state write above; no read of the log on the front end | a test counting queries on that request |
 | Request log tab, v0.2 | at most 6 queries on a fixture of 1,000 rows (paged, 50 rows a page) | query count in a test |
+| Shortened timeout, v0.2 (F13) | +0 queries on any call; no work on a page with no outside call; under 0.2 ms of PHP per call (recorded nightly, not a PR gate) | a test with a query counter |
+| Plugin rules, v0.2 (F14) | +0 queries on any call; the stack walk runs only for a call to a host that is not Closed, never for a call to a healthy host or on a page with no outside call; the panel makes at most 6 queries on a fixture of 200 hosts | query count in a test |
 | Background work | none; no cron events | leftover scan |
 
 ## 11. Compatibility
@@ -291,6 +327,8 @@ State is an option, not a transient or object-cache entry, so it survives withou
 | F10 | PHPUnit via WP-CLI | list, try, reset, mode match the screen |
 | F11 | integration, a local test host that fails then recovers | log order tripped, trial, closed |
 | F12, v0.2 | PHPUnit, `RequestsTest` (batch at shutdown, prune by days and rows, no row for a call-free request, blocked call recorded with no network call, store dump has no path, query or key, non-admin refused); Playwright, `request-log.spec` (main flow: a call appears as a row) | rows show host, plugin, duration and result; the dump is clean; the counts in §10 hold |
+| F13, v0.2 | PHPUnit, `TimeoutLimiterTest` (off and mode off change nothing; only lowers; exempt hosts, trial and streamed calls untouched; range validation; non-admin refused; 0 queries); Playwright, `timeout-setting.spec` (main flow: switch on, save, reload) | the cases in F13 hold with a stubbed `pre_http_request` that records the timeout it was given |
+| F14, v0.2 | PHPUnit, `PluginRulesTest` (precedence order, "Never" and "Pause", mode off, unknown plugin, built-in lists win, validation, non-admin refused, 0 queries, no stack walk for a healthy host); Playwright, `plugin-rules.spec` (main flow: set a rule, see the effect) | the cases in F14 hold; the message names host, plugin and next trial |
 | §14 | upgrade and leftover scan | nothing remains after uninstall |
 
 Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN host; a redirect to another host (the final host is not tracked, only the first); a call with an array URL error; two plugins' blockers active; a very long run of unique hosts (cap at 200); a clock change; a request that ends early (`exit`) before shutdown (counts for that request may be lost, never wrongly blocked); WP-Cron request failing; multisite switch_to_blog.
@@ -307,6 +345,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 - **Upgrade:** versioned, idempotent migrations (`perfbreaker_db_version`), run at activation and on `admin_init` when the stored version is older, tested from every released version.
 - **Deactivate:** stops watching and blocking at once; every blocked host is released (each fires `perfbreaker_transition` with `released`; trial locks are removed); the early-loader file is left in place but does nothing (it loads nothing when the plugin is inactive); data is kept.
 - **Uninstall:** removes options, table and transients, unless "keep data" is ticked; removes the early-loader file when it carries our marker line (once on a network), whether or not "keep data" is ticked.
+- **v0.2 upgrade:** the F13 setting and the F14 rules need no migration: a missing key means "off" and "no rules". Uninstall is unchanged because both live in an option that uninstall already removes. The request-log table is the only v0.2 migration (§9).
 
 ## 15. Open questions
 
@@ -315,6 +354,8 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 3. Resolved in #22: `Caller\Resolver` runs only when a call fails or a host is seen for the first time, so a call to a known healthy host walks no stack and writes nothing. The §10 gate is met by that rule; the stack walk itself has not been timed. Developer.
 4. **Answered:** `DefaultsTest` drills a dead host, a flaky host at 5 s and at 1 s intervals, a slow trickle and a 4xx storm with the defaults; only the dead host trips. The defaults stay "proposed, not measured" for real traffic.
 5. **Answered:** a redirect is counted against the first host only; the host it led to is not recorded (`ObserverTest`, `GateTest`). If `a.example.test` redirects to `b.example.test` and `b` times out, `a` can trip. That is correct for the site: calls to `a` are what hang.
+6. (v0.2) A slow but working host that is cut off by the shortened timeout is counted as a failure and can trip (F13). Is 2 failures before shortening, and 2 s, the right start? No data; the drill in `DefaultsTest` is extended with a slow-but-working host, and the numbers stay "proposed, not measured". Developer, before F13 ships.
+7. (v0.2) A plugin that calls through a shared library may be reported as the library's host plugin, so a rule could apply to the wrong plugin. What `Caller\Resolver` returns for such calls is not described in this spec; read its code and write the answer here. Developer, before F14 ships.
 
 ## 16. Sources
 
