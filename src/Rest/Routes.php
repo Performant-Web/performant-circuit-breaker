@@ -81,16 +81,18 @@ final class Routes {
 				'callback'            => array( $this, 'settings' ),
 				'permission_callback' => array( $this, 'can_manage' ),
 				'args'                => array(
-					'mode'         => array(
+					'mode'              => array(
 						'type' => 'string',
 						'enum' => Mode::MODES,
 					),
-					'chosen'       => $this->list_arg( Mode::MAX_CHOSEN ),
-					'never_block'  => $this->list_arg( NeverBlock::MAX_HOSTS ),
-					'unprotected'  => $this->list_arg( NeverBlock::MAX_HOSTS ),
-					'keep_data'    => array( 'type' => 'boolean' ),
+					'chosen'            => $this->list_arg( Mode::MAX_CHOSEN ),
+					'never_block'       => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'unprotected'       => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'keep_data'         => array( 'type' => 'boolean' ),
+					'shorten_timeout'   => array( 'type' => 'boolean' ),
+					'shortened_timeout' => array( 'description' => 'Whole seconds, 1 to 10; checked in settings().' ),
 					// The choices are checked by PluginRules, so a bad one answers perfbreaker_invalid_plugin_rules.
-					'plugin_rules' => array(
+					'plugin_rules'      => array(
 						'type'                 => 'object',
 						'additionalProperties' => array( 'type' => 'string' ),
 					),
@@ -289,6 +291,10 @@ final class Routes {
 			}
 		}
 
+		if ( $request->has_param( 'shortened_timeout' ) && ! Mode::valid_timeout( $request['shortened_timeout'] ) ) {
+			return Mode::timeout_error();
+		}
+
 		// Mode::update() validates before it saves, and nothing has been saved yet.
 		$saved = $mode->update(
 			$request->has_param( 'mode' ) ? (string) $request['mode'] : $mode->current(),
@@ -297,6 +303,10 @@ final class Routes {
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}
+		$mode->update_timeout(
+			$request->has_param( 'shorten_timeout' ) ? (bool) $request['shorten_timeout'] : $mode->shorten_timeout(),
+			$request->has_param( 'shortened_timeout' ) ? (int) $request['shortened_timeout'] : $mode->shortened_timeout()
+		);
 		$saved = $policy->save( $input );
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
@@ -312,12 +322,14 @@ final class Routes {
 		$policy = new NeverBlock();
 		return new WP_REST_Response(
 			array(
-				'mode'         => $mode->current(),
-				'chosen'       => $mode->chosen(),
-				'never_block'  => $policy->lists()['hosts'],
-				'unprotected'  => $policy->lists()['unprotected'],
-				'plugin_rules' => (object) ( new PluginRules() )->stored(),
-				'keep_data'    => '1' === get_option( Lifecycle::KEEP_OPTION ),
+				'mode'              => $mode->current(),
+				'chosen'            => $mode->chosen(),
+				'shorten_timeout'   => $mode->shorten_timeout(),
+				'shortened_timeout' => $mode->shortened_timeout(),
+				'never_block'       => $policy->lists()['hosts'],
+				'unprotected'       => $policy->lists()['unprotected'],
+				'plugin_rules'      => (object) ( new PluginRules() )->stored(),
+				'keep_data'         => '1' === get_option( Lifecycle::KEEP_OPTION ),
 			)
 		);
 	}

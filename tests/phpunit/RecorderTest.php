@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Tests;
 
+use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\State\Recorder;
 use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\QueryCounter;
@@ -210,6 +211,72 @@ class RecorderTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'open', $this->store->get( self::HOST )['state'] );
+	}
+
+	public function test_lowered_timeout_and_lower_after_have_defaults() {
+		$t = ( new Recorder( $this->store, $this->clock ) )->thresholds();
+		$this->assertSame( 2, $t['lowered_timeout'] );
+		$this->assertSame( 2, $t['lower_after'] );
+	}
+
+	public function test_lowered_timeout_follows_the_saved_value() {
+		update_option(
+			Mode::OPTION,
+			array(
+				'mode'              => 'all',
+				'chosen'            => array(),
+				'shorten_timeout'   => true,
+				'shortened_timeout' => 5,
+			)
+		);
+
+		$this->assertSame( 5, ( new Recorder( $this->store, $this->clock ) )->thresholds()['lowered_timeout'] );
+		delete_option( Mode::OPTION );
+	}
+
+	public function test_lower_after_can_be_set_by_the_filter() {
+		add_filter(
+			'perfbreaker_thresholds',
+			function ( $t ) {
+				$t['lower_after'] = 4;
+				return $t;
+			}
+		);
+		$this->assertSame( 4, ( new Recorder( $this->store, $this->clock ) )->thresholds()['lower_after'] );
+	}
+
+	public function test_lowered_timeout_is_clamped_to_one_to_ten_seconds() {
+		add_filter(
+			'perfbreaker_thresholds',
+			function ( $t ) {
+				$t['lowered_timeout'] = 30;
+				return $t;
+			}
+		);
+		$this->assertSame( 10, ( new Recorder( $this->store, $this->clock ) )->thresholds()['lowered_timeout'] );
+	}
+
+	public function test_lowered_timeout_is_at_least_one_second() {
+		add_filter(
+			'perfbreaker_thresholds',
+			function ( $t ) {
+				$t['lowered_timeout'] = 0;
+				return $t;
+			}
+		);
+		$this->assertSame( 1, ( new Recorder( $this->store, $this->clock ) )->thresholds()['lowered_timeout'] );
+	}
+
+	public function test_lower_after_is_at_least_one_and_at_most_the_failure_count() {
+		add_filter(
+			'perfbreaker_thresholds',
+			function ( $t ) {
+				$t['failures']    = 3;
+				$t['lower_after'] = 9;
+				return $t;
+			}
+		);
+		$this->assertSame( 3, ( new Recorder( $this->store, $this->clock ) )->thresholds()['lower_after'] );
 	}
 
 	public function test_trial_timeout_is_clamped_to_three_seconds() {

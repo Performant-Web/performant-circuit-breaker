@@ -377,4 +377,23 @@ class RestRoutesTest extends LifecycleTestCase {
 
 		$this->assertTrue( Plugin::store()->acquire_lock( self::HOST ), 'The trial lock must be released after a throw.' );
 	}
+
+	public function test_saving_the_mode_alone_keeps_both_timeout_keys_and_plugin_rules() {
+		$this->post(
+			'/settings',
+			array(
+				'shorten_timeout'   => true,
+				'shortened_timeout' => 7,
+				'plugin_rules'      => array( 'akismet' => 'never' ),
+			)
+		);
+
+		$this->post( '/settings', array( 'mode' => 'all' ) );
+
+		$mode = new Mode();
+		$this->assertSame( 'all', $mode->current() );
+		$this->assertTrue( $mode->shorten_timeout() );
+		$this->assertSame( 7, $mode->shortened_timeout() );
+		$this->assertSame( array( 'akismet' => 'never' ), ( new PluginRules() )->stored() );
+	}
 }

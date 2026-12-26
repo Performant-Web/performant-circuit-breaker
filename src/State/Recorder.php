@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\State;
 
 use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Request\Classifier;
 
 /**
@@ -17,11 +18,13 @@ use Performant\CircuitBreaker\Request\Classifier;
 final class Recorder {
 
 	const DEFAULTS = array(
-		'failures'      => 5,
-		'window'        => 60,
-		'pause'         => 300,
-		'max_pause'     => 3600,
-		'trial_timeout' => 3,
+		'failures'        => 5,
+		'window'          => 60,
+		'pause'           => 300,
+		'max_pause'       => 3600,
+		'trial_timeout'   => 3,
+		'lowered_timeout' => Mode::TIMEOUT_DEFAULT,
+		'lower_after'     => 2,
 	);
 
 	/**
@@ -77,19 +80,24 @@ final class Recorder {
 	/**
 	 * The thresholds, filtered, cast and clamped.
 	 *
-	 * @return array<string, int> Keys: failures, window, pause, max_pause, trial_timeout.
+	 * @return array<string, int> Keys: failures, window, pause, max_pause, trial_timeout, lowered_timeout, lower_after.
 	 */
 	public function thresholds(): array {
 		if ( null === $this->thresholds ) {
-			$set   = array_merge( self::DEFAULTS, (array) apply_filters( 'perfbreaker_thresholds', self::DEFAULTS ) );
-			$pause = $this->clamp( $set['pause'], 60, 3600 );
+			// The F13 limit defaults to the saved setting; the filter may still change it.
+			$defaults = array_merge( self::DEFAULTS, array( 'lowered_timeout' => ( new Mode() )->shortened_timeout() ) );
+			$set      = array_merge( $defaults, (array) apply_filters( 'perfbreaker_thresholds', $defaults ) );
+			$pause    = $this->clamp( $set['pause'], 60, 3600 );
+			$failures = $this->clamp( $set['failures'], 1, 100 );
 
 			$this->thresholds = array(
-				'failures'      => $this->clamp( $set['failures'], 1, 100 ),
-				'window'        => $this->clamp( $set['window'], 1, 3600 ),
-				'pause'         => $pause,
-				'max_pause'     => $this->clamp( $set['max_pause'], $pause, 86400 ),
-				'trial_timeout' => $this->clamp( $set['trial_timeout'], 1, 3 ),
+				'failures'        => $failures,
+				'window'          => $this->clamp( $set['window'], 1, 3600 ),
+				'pause'           => $pause,
+				'max_pause'       => $this->clamp( $set['max_pause'], $pause, 86400 ),
+				'trial_timeout'   => $this->clamp( $set['trial_timeout'], 1, 3 ),
+				'lowered_timeout' => $this->clamp( $set['lowered_timeout'], Mode::TIMEOUT_MIN, Mode::TIMEOUT_MAX ),
+				'lower_after'     => $this->clamp( $set['lower_after'], 1, $failures ),
 			);
 		}
 		return $this->thresholds;
