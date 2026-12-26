@@ -25,6 +25,10 @@ Tools → Circuit Breaker lists every outside host your site calls through the W
 
 Calls made with raw cURL, SDKs with their own client, or from the browser are not seen. The screen says so at the top.
 
+= Can I treat one plugin's calls differently? =
+
+Yes. The "Plugin rules" panel on Tools → Circuit Breaker lists the plugins seen making outside calls. For each you can choose "No rule" (the default), "Never block its calls", or "Pause its calls to a failing host". WordPress.org, your own site, payment hosts and your never-block list are never blocked, whatever the rule.
+
 = Can I use WP-CLI? =
 
 Yes. `wp circuit-breaker list [--format=<table|json|csv|yaml|count>]` prints the hosts and their states, as the screen does. `wp circuit-breaker try <host>` makes one trial call. `wp circuit-breaker reset <host>` closes a host's circuit. `wp circuit-breaker mode [<off|all|chosen>] [--hosts=<a,b>]` shows or sets the blocking mode. On multisite, use `--url` to pick the site.
@@ -55,6 +59,7 @@ The same text is offered in Settings → Privacy → Policy Guide. No personal d
 * A "Request log" tab on Tools → Circuit Breaker lists each outside call, newest first, 50 a page. Read-only route `GET /requests`.
 * Adds the privacy policy suggestion text, and a "Keep the trip log when the plugin is deleted" setting (off by default).
 * Adds Copy diagnostics: a plain-text block with no personal data, on Tools → Circuit Breaker and in Site Health → Info.
+* Adds a "Plugin rules" panel on Tools → Circuit Breaker: never block a plugin's calls, or pause them.
 * Adds the early loader: one file in mu-plugins, installed and removed from Tools → Circuit Breaker, so calls made while other plugins load are seen. Uninstall removes it.
 * Adds Tools → Circuit Breaker: the hosts table with Try now and Reset, the blocking mode, the never-block list and the protected payment hosts.
 * Records the calling plugin's folder name for a host when a call to it fails or the host is first seen.

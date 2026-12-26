@@ -114,6 +114,35 @@
 			} );
 	}
 
+	function showRulesNotice( type, message ) {
+		const holder = document.getElementById( 'perfbreaker-rules-notice' );
+		holder.textContent = '';
+		const notice = el( 'div', `notice notice-${ type } inline` );
+		notice.appendChild( el( 'p', '', message ) );
+		holder.appendChild( notice );
+	}
+
+	/** Saves every plugin's choice; on an error the form keeps the owner's choices. */
+	function saveRules( rulesForm, removed ) {
+		const data = { plugin_rules: {} };
+		Array.from( rulesForm.querySelectorAll( 'select' ) ).forEach( ( select ) => {
+			data.plugin_rules[ select.name ] = select.value;
+		} );
+		const submit = rulesForm.querySelector( '[type="submit"]' );
+		submit.disabled = true;
+		apiFetch( { path: `${ config.path }/settings`, method: 'POST', data } )
+			.then( () => {
+				if ( removed ) {
+					removed.remove();
+				}
+				showRulesNotice( 'success', config.rulesSaved );
+			} )
+			.catch( ( error ) => showRulesNotice( 'error', error.message || String( error ) ) )
+			.finally( () => {
+				submit.disabled = false;
+			} );
+	}
+
 	function toggleChosen( form ) {
 		const chosen = form.querySelector( '.perfbreaker-chosen' );
 		chosen.hidden = form.querySelector( 'input[name="mode"]:checked' )?.value !== 'chosen';
@@ -197,6 +226,22 @@
 		form.addEventListener( 'submit', ( event ) => {
 			event.preventDefault();
 			save( form );
+		} );
+	}
+
+	const rulesForm = document.getElementById( 'perfbreaker-plugin-rules' );
+	if ( rulesForm ) {
+		rulesForm.addEventListener( 'submit', ( event ) => {
+			event.preventDefault();
+			saveRules( rulesForm );
+		} );
+		rulesForm.addEventListener( 'click', ( event ) => {
+			const button = event.target.closest( '.perfbreaker-remove-rule' );
+			if ( button ) {
+				const row = button.closest( 'tr' );
+				row.querySelector( 'select' ).value = 'none';
+				saveRules( rulesForm, row );
+			}
 		} );
 	}
 }() );
