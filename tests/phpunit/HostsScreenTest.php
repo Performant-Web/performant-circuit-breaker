@@ -147,6 +147,16 @@ class HostsScreenTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 6, $queries );
 	}
 
+	public function test_the_screen_shows_the_diagnostics_text_and_a_copy_button() {
+		$this->open( 'api.example.test' );
+		$html = $this->page();
+		$this->assertStringContainsString( '<textarea id="perfbreaker-diagnostics"', $html );
+		$this->assertStringContainsString( 'rows="12" readonly', $html );
+		$this->assertStringContainsString( 'api.example.test | would_pause', $html );
+		$this->assertStringContainsString( 'id="perfbreaker-copy"', $html );
+		$this->assertStringContainsString( 'Copy diagnostics', $html );
+	}
+
 	public function test_an_editor_is_refused() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 

@@ -37,10 +37,15 @@ Circuit Breaker starts with your other plugins, so calls they make while loading
 
 Press "Remove" in the Early loader section, or delete `wp-content/mu-plugins/performant-circuit-breaker-loader.php` with your file manager or FTP. Nothing else depends on it.
 
+= How do I ask for help? =
+
+Open Tools → Circuit Breaker, press Copy diagnostics and paste the text into your support topic.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Adds Copy diagnostics: a plain-text block with no personal data, on Tools → Circuit Breaker and in Site Health → Info.
 * Adds the early loader: one file in mu-plugins, installed and removed from Tools → Circuit Breaker, so calls made while other plugins load are seen. Uninstall removes it.
 * Adds Tools → Circuit Breaker: the hosts table with Try now and Reset, the blocking mode, the never-block list and the protected payment hosts.
 * Records the calling plugin's folder name for a host when a call to it fails or the host is first seen.

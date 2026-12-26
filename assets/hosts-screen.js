@@ -169,6 +169,26 @@
 		}
 	} );
 
+	const copy = document.getElementById( 'perfbreaker-copy' );
+	if ( copy ) {
+		copy.addEventListener( 'click', () => {
+			const box = document.getElementById( 'perfbreaker-diagnostics' );
+			const done = () => window.wp.a11y.speak( config.copied );
+			const fallback = () => {
+				box.focus();
+				box.select();
+				if ( document.execCommand( 'copy' ) ) {
+					done();
+				}
+			};
+			if ( navigator.clipboard && navigator.clipboard.writeText ) {
+				navigator.clipboard.writeText( box.value ).then( done, fallback );
+			} else {
+				fallback();
+			}
+		} );
+	}
+
 	const form = document.getElementById( 'perfbreaker-settings' );
 	if ( form ) {
 		toggleChosen( form );
