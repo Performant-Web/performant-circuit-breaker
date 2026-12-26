@@ -54,6 +54,23 @@ class NoCostTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $queries );
 	}
 
+	public function test_a_page_with_no_outside_call_adds_no_queries_with_shortening_on() {
+		( new \Performant\CircuitBreaker\Policy\Mode() )->update_timeout( true, 2 );
+		wp_load_alloptions();
+		Plugin::store()->persist();
+		remove_action( 'shutdown', 'wp_ob_end_flush_all', 1 );
+		$queries = QueryCounter::count(
+			static function () {
+				Plugin::boot();
+				do_action( 'shutdown' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+			}
+		);
+		add_action( 'shutdown', 'wp_ob_end_flush_all', 1 );
+		delete_option( \Performant\CircuitBreaker\Policy\Mode::OPTION );
+
+		$this->assertSame( 0, $queries );
+	}
+
 	public function test_a_200_from_a_known_closed_host_adds_no_queries() {
 		update_option( Store::OPTION, array( 'api.example.test' => Store::fresh_record() ), true );
 		wp_load_alloptions();

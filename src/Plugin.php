@@ -12,6 +12,7 @@ use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
+use Performant\CircuitBreaker\Request\TimeoutLimiter;
 use Performant\CircuitBreaker\State\Store;
 
 /**
@@ -46,6 +47,13 @@ final class Plugin {
 	 * @var Gate|null
 	 */
 	private static ?Gate $gate = null;
+
+	/**
+	 * The timeout limiter.
+	 *
+	 * @var TimeoutLimiter|null
+	 */
+	private static ?TimeoutLimiter $limiter = null;
 
 	/**
 	 * The trip log.
@@ -89,6 +97,16 @@ final class Plugin {
 			self::$gate = new Gate();
 		}
 		return self::$gate;
+	}
+
+	/**
+	 * The timeout limiter.
+	 */
+	public static function limiter(): TimeoutLimiter {
+		if ( null === self::$limiter ) {
+			self::$limiter = new TimeoutLimiter();
+		}
+		return self::$limiter;
 	}
 
 	/**
@@ -137,6 +155,7 @@ final class Plugin {
 		add_action( 'shutdown', array( self::store(), 'persist' ) );
 		self::trips()->register();
 		self::gate()->register();
+		self::limiter()->register();
 		self::observer()->register();
 		Lifecycle::register();
 		Admin\PrivacyText::register();
