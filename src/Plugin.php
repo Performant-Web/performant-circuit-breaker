@@ -106,6 +106,7 @@ final class Plugin {
 		self::gate()->register();
 		self::observer()->register();
 		Lifecycle::register();
+		Admin\PrivacyText::register();
 		add_action( 'rest_api_init', array( new Rest\Routes(), 'register' ) );
 		if ( is_admin() ) {
 			( new Admin\HostsScreen() )->register();

@@ -223,7 +223,7 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Trip log | custom table via C6, 1,000 rows, 30 days | none | yes, unless "keep data" |
 | Request log (v0.2) | custom table `{prefix}perfbreaker_requests` via C6, same limits as the trip log (`perfbreaker_log_limits`); created by the v0.2 upgrade migration (§14) | none | yes, unless "keep data" |
 | Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
-| "Keep data" (`perfbreaker_keep_data`) | option, autoload off | off | yes, unless "keep data" |
+| "Keep data" (`perfbreaker_keep_data`, `'1'` or absent; the "Keep the trip log when the plugin is deleted" checkbox in the screen's Settings, saved through `POST /settings` `keep_data`) | option, autoload off | off | yes, unless "keep data" |
 | Early-loader file | `mu-plugins/performant-circuit-breaker-loader.php` | not written | yes, if we wrote it |
 
 State is an option, not a transient or object-cache entry, so it survives without a persistent object cache. The option is autoloaded so a page that makes an outside call reads state in the same query WordPress already runs (0 added queries). It is written once at shutdown, and only when something changed.
@@ -292,7 +292,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 ## 13. Privacy, security and outside connections
 
 - **External requests: none.** The plugin makes no outside call of its own. "Try now" and the trial call go to a host the site already calls, started by the owner or by that site's own request. No telemetry. Readme "External services": none.
-- **Personal data:** none by design. Host names, counts, the error text of a failure (scrubbed of any URL) and the calling plugin's folder name are stored; never full URLs, paths, queries, headers, bodies, IP addresses of visitors or user names. Error text has URLs removed before storing. Retention as §9. No exporter or eraser is needed because no person is identified; the privacy policy text says so.
+- **Personal data:** none by design. Host names, counts, the error text of a failure (scrubbed of any URL) and the calling plugin's folder name are stored; never full URLs, paths, queries, headers, bodies, IP addresses of visitors or user names. Error text has URLs removed before storing. Retention as §9. No exporter or eraser is needed because no person is identified; the privacy policy text says so. The privacy policy suggestion text is added through `wp_add_privacy_policy_content`.
 - **Security:** `manage_options` on every screen, REST route and CLI-equivalent action; nonce on every form and route; all host input is normalised and validated; output escaped. Reasons the host is blocked are shown only to administrators.
 
 ## 14. Install, upgrade, deactivate, uninstall

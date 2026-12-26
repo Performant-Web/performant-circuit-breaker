@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Admin;
 
+use Performant\CircuitBreaker\Lifecycle;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
 
@@ -60,6 +61,15 @@ final class SettingsForm {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Protected payment hosts', 'performant-circuit-breaker' ) . '</th><td>';
 		$this->payment_hosts( $lists['unprotected'] );
+		echo '</td></tr>';
+
+		echo '<tr><th scope="row">' . esc_html__( 'Data', 'performant-circuit-breaker' ) . '</th><td>';
+		printf(
+			'<label><input type="checkbox" id="perfbreaker-keep-data" name="keep_data" value="1" aria-describedby="perfbreaker-keep-data-help"%s> %s</label>',
+			checked( get_option( Lifecycle::KEEP_OPTION ), '1', false ),
+			esc_html__( 'Keep the trip log when the plugin is deleted', 'performant-circuit-breaker' )
+		);
+		echo '<p class="description" id="perfbreaker-keep-data-help">' . esc_html__( 'Settings and host states are always removed.', 'performant-circuit-breaker' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '</tbody></table>';

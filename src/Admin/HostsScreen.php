@@ -115,6 +115,8 @@ final class HostsScreen {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
+		// The screen's own options, not autoloaded, in one query (SPEC §10: at most 6).
+		wp_prime_option_caches( array( Mode::OPTION, NeverBlock::OPTION, Lifecycle::KEEP_OPTION ) );
 		$plugins = get_plugins();
 		$policy  = new NeverBlock();
 		$mode    = new Mode();

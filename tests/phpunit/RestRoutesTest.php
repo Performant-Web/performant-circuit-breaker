@@ -39,6 +39,7 @@ class RestRoutesTest extends WP_UnitTestCase {
 		do_action( 'rest_api_init', $wp_rest_server );
 		delete_option( Mode::OPTION );
 		delete_option( 'perfbreaker_never_block' );
+		delete_option( 'perfbreaker_keep_data' );
 		$this->lab = new HttpLab();
 		$this->lab->install();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -173,5 +174,40 @@ class RestRoutesTest extends WP_UnitTestCase {
 		$this->assertSame( 'bad host', $response->get_data()['data']['host'] );
 		$this->assertSame( 'off', ( new Mode() )->current() );
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
+	}
+
+	public function test_settings_keep_data_true_saves_1_and_false_deletes_it() {
+		$response = $this->post( '/settings', array( 'keep_data' => true ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $response->get_data()['keep_data'] );
+		$this->assertSame( '1', get_option( 'perfbreaker_keep_data' ) );
+
+		$response = $this->post( '/settings', array( 'keep_data' => false ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( $response->get_data()['keep_data'] );
+		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
+	}
+
+	public function test_settings_with_a_non_boolean_keep_data_saves_nothing() {
+		$response = $this->post(
+			'/settings',
+			array(
+				'mode'      => 'all',
+				'keep_data' => 'yes',
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+		$this->assertSame( 'off', ( new Mode() )->current() );
+		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
+	}
+
+	public function test_without_manage_options_keep_data_is_not_saved() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $this->post( '/settings', array( 'keep_data' => true ) )->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->post( '/settings', array( 'keep_data' => true ) )->get_status() );
+		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
 	}
 }
