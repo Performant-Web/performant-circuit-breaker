@@ -294,34 +294,66 @@ rm -rf /tmp/perfcron-e2e && mkdir -p /tmp/perfcron-e2e && chown www-data /tmp/pe
 # with `wp profile stage` (all stages' queries), twice each way after a warm-up
 # load, taking the lower count. Our plugin is re-activated however it ends.
 check_budget() {
-	local line
+	local line script
 	# shellcheck disable=SC2016 # expands inside the stack
 	if ! in_stack "$WP_FN
 "'wp_in_stack help profile' >/dev/null 2>&1; then
 		skip Budget "wp profile isn't in this image yet"
 		return 0
 	fi
-	# WP-Cron's spawn (a due event, the doing_cron lock) is core's work, not the
-	# plugin's, so it is held off in both states. Action Scheduler (a dev-stack
-	# plugin) deletes its migration flag on any plugin's deactivation, which adds
-	# 8 queries to every later load until its migration action runs again (#229).
-	# So our plugin is deactivated with Action Scheduler not loaded, and both
-	# states see the same flag. Kept out of the script below.
-	# shellcheck disable=SC2016 # expands inside the stack
+	# Action Scheduler (a dev-stack plugin) deletes its migration flag on any
+	# plugin's deactivation, and a load that finds the flag unset schedules its
+	# migration: about 8 extra queries on whichever side is measured (#229,
+	# document-library#208). So each side first sets the flag to complete and runs
+	# the due cron events, and the flag goes back to its starting state however
+	# the script ends. Our plugin is deactivated with Action Scheduler not loaded,
+	# so the deactivation itself doesn't clear the flag. Kept out of the step line.
+	read -r -d '' script <<-'SH' || true
+	set -e
+	w() { wp_in_stack "$@"; }
+	OPT=action_scheduler_migration_status
+	net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
+	if w option get "$OPT" >/dev/null 2>&1; then
+		was="$(w option get "$OPT")"
+		restore() { w option update "$OPT" "$was" --quiet; }
+	else
+		restore() { w option delete "$OPT" --quiet; }
+	fi
+	trap 'restore; w plugin activate performant-circuit-breaker $net --quiet' EXIT
+	settle() {
+		w option update "$OPT" complete --quiet
+		w cron event run --due-now --quiet
+	}
+	# load LABEL: one front-end load with WP-Cron held off. Its stage rows go to
+	# the log; the query total goes to $n.
+	load() {
+		local rows
+		rows="$(w profile stage --exec='define( "DISABLE_WP_CRON", true );' --fields=stage,query_count --format=csv)"
+		n="$(echo "$rows" | awk -F, 'NR > 1 { s += $2 } END { print s + 0 }')"
+		echo "== $1"
+		echo "$rows"
+	}
+	# side LABEL: settle, warm up, then two measured loads; the lower total goes
+	# to $lower, and the side's hook profile goes to the log.
+	side() {
+		settle
+		load "$1 warm-up" >/dev/null
+		load "$1 first"; a=$n
+		load "$1 second"; b=$n
+		if [ "$a" -le "$b" ]; then lower=$a; else lower=$b; fi
+		echo "== $1 hooks"
+		w profile hook --all --spotlight
+	}
+	side active
+	on=$lower
+	w plugin deactivate performant-circuit-breaker $net --skip-plugins=action-scheduler --quiet
+	side inactive
+	off=$lower
+	echo "front-end queries: active $on, inactive $off"
+	[ "$on" -le "$off" ]
+	SH
 	step budget budget.log "$WP_FN
-"'set -e
-		w() { wp_in_stack "$@"; }
-		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
-		queries() { w profile stage --exec='"'"'define( "DISABLE_WP_CRON", true );'"'"' --fields=stage,query_count --format=csv | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
-		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
-		trap "w plugin activate performant-circuit-breaker $net --quiet" EXIT
-		queries >/dev/null
-		on=$(lower)
-		w plugin deactivate performant-circuit-breaker $net --skip-plugins=action-scheduler --quiet
-		queries >/dev/null
-		off=$(lower)
-		echo "front-end queries: active $on, inactive $off"
-		[ "$on" -le "$off" ]'
+$script"
 	line="$(grep -m1 '^front-end queries:' "$LOGS/budget.log" || tail -n1 "$LOGS/budget.log")"
 	if [ "$STATUS" = 0 ]; then
 		report PASS Budget "+0 queries on a front-end load (${line#front-end queries: })" "$SECS"
