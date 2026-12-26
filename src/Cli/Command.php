@@ -45,11 +45,25 @@ final class Command {
 	public function list( $args = array(), $assoc_args = array() ): void {
 		$rows   = self::list_rows();
 		$format = (string) ( $assoc_args['format'] ?? 'table' );
-		if ( array() === $rows && 'table' === $format ) {
-			\WP_CLI::log( 'No outside calls recorded yet.' );
+		$empty  = self::empty_message( $format );
+		if ( array() === $rows && null !== $empty ) {
+			\WP_CLI::log( $empty );
 			return;
 		}
 		\WP_CLI\Utils\format_items( $format, $rows, self::FIELDS );
+	}
+
+	/**
+	 * What `list` prints when there are no rows, or null to let the formatter print them.
+	 * Only the table gets a sentence: machine formats stay parseable when empty.
+	 *
+	 * @param string $format The --format value.
+	 */
+	public static function empty_message( string $format ): ?string {
+		if ( 'table' === $format ) {
+			return __( 'No outside calls recorded yet.', 'performant-circuit-breaker' );
+		}
+		return null;
 	}
 
 	/**

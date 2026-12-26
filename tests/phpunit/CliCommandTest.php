@@ -88,6 +88,13 @@ class CliCommandTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Command::list_rows() );
 	}
 
+	public function test_empty_message_is_only_for_the_table() {
+		$this->assertSame( 'No outside calls recorded yet.', Command::empty_message( 'table' ) );
+		foreach ( array( 'json', 'csv', 'yaml', 'count' ) as $format ) {
+			$this->assertNull( Command::empty_message( $format ), $format );
+		}
+	}
+
 	public function test_try_success_makes_one_call() {
 		$this->put( self::HOST, 'open', 0 );
 
