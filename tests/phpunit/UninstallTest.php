@@ -22,6 +22,7 @@ class UninstallTest extends LifecycleTestCase {
 
 		$this->assertSame( array(), $this->our_options() );
 		$this->assertFalse( $this->table_exists( Lifecycle::table() ) );
+		$this->assertFalse( $this->table_exists( Lifecycle::requests_table() ) );
 	}
 
 	public function test_with_keep_data_only_the_table_and_the_two_kept_options_remain() {
@@ -32,6 +33,7 @@ class UninstallTest extends LifecycleTestCase {
 
 		$this->assertSame( array( Lifecycle::VERSION_OPTION, Lifecycle::KEEP_OPTION ), $this->our_options() );
 		$this->assertTrue( $this->table_exists( Lifecycle::table() ) );
+		$this->assertTrue( $this->table_exists( Lifecycle::requests_table() ) );
 	}
 
 	public function test_uninstall_cleans_each_site_of_a_network() {

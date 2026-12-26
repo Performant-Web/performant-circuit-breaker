@@ -178,21 +178,32 @@ final class Trips {
 	 */
 	private function limits(): array {
 		if ( null === $this->limits ) {
-			/**
-			 * Filters how long and how many trip log rows are kept.
-			 *
-			 * @param array $limits { days: 30, rows: 1000 }.
-			 */
-			$defaults     = array(
-				'days' => 30,
-				'rows' => 1000,
-			);
-			$limits       = (array) apply_filters( 'perfbreaker_log_limits', $defaults );
-			$this->limits = array(
-				'days' => max( 1, min( 365, (int) ( $limits['days'] ?? 30 ) ) ),
-				'rows' => max( 100, min( 10000, (int) ( $limits['rows'] ?? 1000 ) ) ),
-			);
+			$this->limits = self::read_limits();
 		}
 		return $this->limits;
+	}
+
+	/**
+	 * The limits, filtered and clamped. Shared with the request log, which reads them once per request.
+	 *
+	 * @return array{days:int,rows:int}
+	 */
+	public static function read_limits(): array {
+		/**
+		 * Filters how long and how many trip log rows are kept.
+		 *
+		 * @param array $limits { days: 30, rows: 1000 }.
+		 */
+		$limits = (array) apply_filters(
+			'perfbreaker_log_limits',
+			array(
+				'days' => 30,
+				'rows' => 1000,
+			)
+		);
+		return array(
+			'days' => max( 1, min( 365, (int) ( $limits['days'] ?? 30 ) ) ),
+			'rows' => max( 100, min( 10000, (int) ( $limits['rows'] ?? 1000 ) ) ),
+		);
 	}
 }

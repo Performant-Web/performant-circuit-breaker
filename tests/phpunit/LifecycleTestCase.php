@@ -36,6 +36,7 @@ abstract class LifecycleTestCase extends WP_UnitTestCase {
 		foreach ( $this->sites as $site ) {
 			wp_delete_site( $site );
 		}
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Lifecycle::requests_table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Test clean-up.
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Lifecycle::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Test clean-up.
 		parent::tear_down();
 	}

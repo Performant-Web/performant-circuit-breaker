@@ -9,6 +9,7 @@ namespace Performant\CircuitBreaker\Request;
 
 use Performant\CircuitBreaker\Caller\Resolver;
 use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\NeverBlock;
 use Performant\CircuitBreaker\State\Recorder;
@@ -63,16 +64,25 @@ final class Observer {
 	private $now;
 
 	/**
+	 * The request log; the plugin's own when null.
+	 *
+	 * @var Requests|null
+	 */
+	private $requests;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Store|null    $store The host store; defaults to the plugin's.
 	 * @param Gate|null     $gate  The gate; defaults to the plugin's.
 	 * @param callable|null $now   Returns the current Unix time; defaults to time().
+	 * @param Requests|null $requests The request log; defaults to the plugin's.
 	 */
-	public function __construct( ?Store $store = null, ?Gate $gate = null, ?callable $now = null ) {
-		$this->store = $store;
-		$this->gate  = $gate;
-		$this->now   = $now;
+	public function __construct( ?Store $store = null, ?Gate $gate = null, ?callable $now = null, ?Requests $requests = null ) {
+		$this->store    = $store;
+		$this->gate     = $gate;
+		$this->now      = $now;
+		$this->requests = $requests;
 	}
 
 	/**
@@ -141,6 +151,22 @@ final class Observer {
 		if ( ! $known || Classifier::OUTCOME_FAILURE === $result['outcome'] ) {
 			$this->note_caller( $host );
 		}
+
+		$duration_ms = (int) round( $elapsed * 1000 );
+		( $this->requests ?? Plugin::requests() )->add( $host, (string) $store->get( $host )['plugin'], $duration_ms, $this->result_text( $response, $result ) );
+	}
+
+	/**
+	 * The result column: the status code, or the failure reason for an error.
+	 *
+	 * @param mixed                $response The call's response.
+	 * @param array<string,string> $result   The classification.
+	 */
+	private function result_text( $response, array $result ): string {
+		if ( is_array( $response ) ) {
+			return (string) (int) ( $response['response']['code'] ?? 0 );
+		}
+		return (string) $result['reason'];
 	}
 
 	/**

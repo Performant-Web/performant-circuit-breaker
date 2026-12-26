@@ -36,6 +36,21 @@ class LifecycleTest extends LifecycleTestCase {
 		$this->assertSame( (string) Lifecycle::DB_VERSION, (string) get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
+	public function test_admin_init_migrates_version_1_by_creating_the_requests_table() {
+		Lifecycle::install();
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE ' . Lifecycle::requests_table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Test setup.
+		update_option( Lifecycle::VERSION_OPTION, 1 );
+		Lifecycle::register();
+
+		$this->assertNotFalse( has_action( 'admin_init', array( Lifecycle::class, 'maybe_upgrade' ) ) );
+		// Core's own admin_init callbacks call WordPress.org, so run ours alone.
+		Lifecycle::maybe_upgrade();
+
+		$this->assertTrue( $this->table_exists( Lifecycle::requests_table() ) );
+		$this->assertSame( '2', (string) get_option( Lifecycle::VERSION_OPTION ) );
+	}
+
 	public function test_running_activation_twice_changes_nothing() {
 		global $wpdb;
 		Lifecycle::activate( false );

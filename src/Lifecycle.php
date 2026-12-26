@@ -18,7 +18,8 @@ use Performant\CircuitBreaker\State\Store;
 final class Lifecycle {
 
 	const TABLE          = 'perfbreaker_log';
-	const DB_VERSION     = 1;
+	const REQUESTS_TABLE = 'perfbreaker_requests';
+	const DB_VERSION     = 2;
 	const VERSION_OPTION = 'perfbreaker_db_version';
 	const KEEP_OPTION    = 'perfbreaker_keep_data';
 	const MODE_OPTION    = 'perfbreaker_mode';
@@ -39,6 +40,14 @@ final class Lifecycle {
 	public static function table(): string {
 		global $wpdb;
 		return $wpdb->prefix . self::TABLE;
+	}
+
+	/**
+	 * The request log's table name on the current site.
+	 */
+	public static function requests_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . self::REQUESTS_TABLE;
 	}
 
 	/**
@@ -101,7 +110,8 @@ final class Lifecycle {
 		);
 
 		self::create_table();
-		if ( ! self::table_exists() ) {
+		self::create_requests_table();
+		if ( ! self::table_exists( self::table() ) || ! self::table_exists( self::requests_table() ) ) {
 			return false;
 		}
 		update_option( self::VERSION_OPTION, self::DB_VERSION, true );
@@ -168,6 +178,7 @@ final class Lifecycle {
 	public static function drop_tables( $tables ): array {
 		$tables   = (array) $tables;
 		$tables[] = self::table();
+		$tables[] = self::requests_table();
 		return array_values( array_unique( $tables ) );
 	}
 
@@ -184,7 +195,9 @@ final class Lifecycle {
 		self::delete_options_like( '\_transient\_timeout\_perfbreaker\_%' );
 
 		if ( ! $keep ) {
-			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Removing our own table on uninstall.
+			foreach ( array( self::table(), self::requests_table() ) as $table ) {
+				$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Removing our own table on uninstall.
+			}
 		}
 	}
 
@@ -238,11 +251,36 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Whether the log table exists on the current site (STANDARDS §5.1).
+	 * Create or update the request log table with dbDelta (SPEC F12).
 	 */
-	private static function table_exists(): bool {
+	private static function create_requests_table(): void {
 		global $wpdb;
-		$table = self::table();
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$table   = self::requests_table();
+		$charset = $wpdb->get_charset_collate();
+		dbDelta(
+			"CREATE TABLE {$table} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				recorded_at datetime NOT NULL,
+				host varchar(253) NOT NULL DEFAULT '',
+				plugin varchar(100) NOT NULL DEFAULT '',
+				duration_ms int(10) unsigned NULL DEFAULT NULL,
+				result varchar(20) NOT NULL DEFAULT '',
+				PRIMARY KEY  (id),
+				KEY recorded_at (recorded_at),
+				KEY host_time (host(191),recorded_at)
+			) {$charset};"
+		);
+	}
+
+	/**
+	 * Whether a table exists on the current site (STANDARDS §5.1).
+	 *
+	 * @param string $table Table name.
+	 */
+	private static function table_exists( string $table ): bool {
+		global $wpdb;
 		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A schema check, not cacheable.
 	}
 
