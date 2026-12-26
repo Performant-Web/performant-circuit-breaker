@@ -93,6 +93,15 @@ class ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( 'acme-licence', Resolver::from_trace( $frames ) );
 	}
 
+	public function test_a_call_through_a_library_bundled_in_another_plugin_names_that_plugin() {
+		$frames = array(
+			$this->frame( ABSPATH . WPINC . '/class-wp-http.php' ),
+			$this->frame( WP_PLUGIN_DIR . '/plugin-x/vendor/lib/Client.php' ),
+			$this->frame( WP_PLUGIN_DIR . '/plugin-y/src/Api.php' ),
+		);
+		$this->assertSame( 'plugin-x', Resolver::from_trace( $frames ) );
+	}
+
 	public function test_a_single_file_plugin_is_named_without_its_extension() {
 		$this->assertSame(
 			'hello',

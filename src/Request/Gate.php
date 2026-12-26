@@ -7,11 +7,13 @@
 
 namespace Performant\CircuitBreaker\Request;
 
+use Performant\CircuitBreaker\Caller\Resolver;
 use Performant\CircuitBreaker\Host\Normaliser;
 use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\Policy\PluginRules;
 use Performant\CircuitBreaker\State\Recorder;
 use Performant\CircuitBreaker\State\Store;
 use WP_Error;
@@ -65,6 +67,20 @@ final class Gate {
 	private $recorder = null;
 
 	/**
+	 * Built on first need.
+	 *
+	 * @var PluginRules|null
+	 */
+	private $rules = null;
+
+	/**
+	 * Names the calling plugin; Resolver::current() when null. A test seam.
+	 *
+	 * @var callable|null
+	 */
+	private $caller;
+
+	/**
 	 * Hosts whose trial is under way in this request, keyed by URL.
 	 *
 	 * @var array<string, string>
@@ -77,11 +93,13 @@ final class Gate {
 	 * @param Store|null    $store The host store; defaults to the plugin's.
 	 * @param callable|null $now   Returns the current Unix time; defaults to time().
 	 * @param Requests|null $requests The request log; defaults to the plugin's.
+	 * @param callable|null $caller   Returns the calling plugin's folder; defaults to Resolver::current().
 	 */
-	public function __construct( ?Store $store = null, ?callable $now = null, ?Requests $requests = null ) {
+	public function __construct( ?Store $store = null, ?callable $now = null, ?Requests $requests = null, ?callable $caller = null ) {
 		$this->store    = $store;
 		$this->now      = $now ?? 'time';
 		$this->requests = $requests;
+		$this->caller   = $caller;
 	}
 
 	/**
@@ -161,9 +179,9 @@ final class Gate {
 			return false;
 		}
 
-		( $this->requests ?? Plugin::requests() )->add( $found[0], (string) $found[1]['plugin'], null, 'blocked' );
+		( $this->requests ?? Plugin::requests() )->add( $found[0], $found[2] ?? (string) $found[1]['plugin'], null, 'blocked' );
 
-		return $this->error( $found[0], $found[1] );
+		return $this->error( $found[0], $found[1], $found[2] );
 	}
 
 	/**
@@ -184,9 +202,10 @@ final class Gate {
 
 	/**
 	 * The host and record when the URL's host is open and would be blocked; null when the call passes.
+	 * The third item is the plugin whose `pause` rule blocked the call, or null when the mode did (SPEC §9 component 20).
 	 *
 	 * @param string $url Request URL.
-	 * @return array{0: string, 1: array<string, mixed>}|null
+	 * @return array{0: string, 1: array<string, mixed>, 2: string|null}|null
 	 */
 	private function blocked_host( string $url ): ?array {
 		$host = Normaliser::from_url( $url );
@@ -197,11 +216,19 @@ final class Gate {
 		if ( 'open' !== $record['state'] ) {
 			return null;
 		}
-		if ( $this->policy()->is_protected( $host ) || ! $this->mode()->blocks( $host ) ) {
+		if ( $this->policy()->is_protected( $host ) ) {
 			return null;
 		}
 
-		return array( $host, $record );
+		$rule = $this->rules()->has_any() ? $this->rules()->rule_for( $this->caller_name() ) : 'none';
+		if ( 'never' === $rule ) {
+			return null;
+		}
+		if ( 'pause' === $rule ) {
+			return 'off' === $this->mode()->current() ? null : array( $host, $record, $this->caller_name() );
+		}
+
+		return $this->mode()->blocks( $host ) ? array( $host, $record, null ) : null;
 	}
 
 	/**
@@ -209,39 +236,90 @@ final class Gate {
 	 *
 	 * @param string               $host   Host name.
 	 * @param array<string, mixed> $record Its record.
+	 * @param string|null          $plugin The plugin whose rule blocked the call; null for a block by mode.
 	 */
-	private function error( string $host, array $record ): WP_Error {
-		$due = (int) $record['next_trial_at'];
-		$now = $this->time();
-		if ( $now >= $due ) {
-			$message = sprintf(
-				/* translators: %s: host name. */
-				__( 'Performant Circuit Breaker paused calls to %s after repeated failures. A trial call is under way now.', 'performant-circuit-breaker' ),
-				$host
-			);
-		} else {
-			$minutes = max( 1, (int) ceil( ( $due - $now ) / 60 ) );
-			$message = sprintf(
-				/* translators: 1: host name, 2: minutes to the next trial. */
+	private function error( string $host, array $record, ?string $plugin = null ): WP_Error {
+		$due  = (int) $record['next_trial_at'];
+		$now  = $this->time();
+		$data = array(
+			'host'          => $host,
+			'next_trial_at' => $due,
+		);
+		if ( null !== $plugin ) {
+			$data['plugin'] = $plugin;
+		}
+
+		return new WP_Error( 'perfbreaker_open', $this->message( $host, $due - $now, $plugin ), $data );
+	}
+
+	/**
+	 * The words of the block error.
+	 *
+	 * @param string      $host    Host name.
+	 * @param int         $seconds Seconds to the next trial; zero or less when due.
+	 * @param string|null $plugin  The plugin whose rule blocked the call, or null.
+	 */
+	private function message( string $host, int $seconds, ?string $plugin ): string {
+		if ( null !== $plugin ) {
+			if ( $seconds <= 0 ) {
+				return sprintf(
+					/* translators: 1: plugin folder name, 2: host name. */
+					__( 'Performant Circuit Breaker paused %1$s\'s calls to %2$s after repeated failures. A trial call is under way now.', 'performant-circuit-breaker' ),
+					$plugin,
+					$host
+				);
+			}
+			$minutes = max( 1, (int) ceil( $seconds / 60 ) );
+			return sprintf(
+				/* translators: 1: plugin folder name, 2: host name, 3: minutes to the next trial. */
 				_n(
-					'Performant Circuit Breaker paused calls to %1$s after repeated failures. The next trial is in %2$d minute.',
-					'Performant Circuit Breaker paused calls to %1$s after repeated failures. The next trial is in %2$d minutes.',
+					'Performant Circuit Breaker paused %1$s\'s calls to %2$s after repeated failures. The next trial is in %3$d minute.',
+					'Performant Circuit Breaker paused %1$s\'s calls to %2$s after repeated failures. The next trial is in %3$d minutes.',
 					$minutes,
 					'performant-circuit-breaker'
 				),
+				$plugin,
 				$host,
 				$minutes
 			);
 		}
+		if ( $seconds <= 0 ) {
+			return sprintf(
+				/* translators: %s: host name. */
+				__( 'Performant Circuit Breaker paused calls to %s after repeated failures. A trial call is under way now.', 'performant-circuit-breaker' ),
+				$host
+			);
+		}
+		$minutes = max( 1, (int) ceil( $seconds / 60 ) );
 
-		return new WP_Error(
-			'perfbreaker_open',
-			$message,
-			array(
-				'host'          => $host,
-				'next_trial_at' => $due,
-			)
+		return sprintf(
+			/* translators: 1: host name, 2: minutes to the next trial. */
+			_n(
+				'Performant Circuit Breaker paused calls to %1$s after repeated failures. The next trial is in %2$d minute.',
+				'Performant Circuit Breaker paused calls to %1$s after repeated failures. The next trial is in %2$d minutes.',
+				$minutes,
+				'performant-circuit-breaker'
+			),
+			$host,
+			$minutes
 		);
+	}
+
+	/**
+	 * The calling plugin's folder; '' when unknown. Walks the stack, so ask only for an open host with rules set.
+	 */
+	private function caller_name(): string {
+		return (string) ( $this->caller ? ( $this->caller )() : Resolver::current() );
+	}
+
+	/**
+	 * The plugin rules, built on first use.
+	 */
+	private function rules(): PluginRules {
+		if ( null === $this->rules ) {
+			$this->rules = new PluginRules();
+		}
+		return $this->rules;
 	}
 
 	/**
