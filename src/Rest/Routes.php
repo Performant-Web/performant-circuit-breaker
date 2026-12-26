@@ -91,6 +91,24 @@ final class Routes {
 			)
 		);
 
+		register_rest_route(
+			self::NAMESPACE,
+			'/requests',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'requests' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+				'args'                => array(
+					'page' => array(
+						'type'              => 'integer',
+						'default'           => 1,
+						'minimum'           => 1,
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
 		foreach ( array( 'install', 'remove' ) as $action ) {
 			register_rest_route(
 				self::NAMESPACE,
@@ -102,6 +120,27 @@ final class Routes {
 				)
 			);
 		}
+	}
+
+	/**
+	 * GET /requests: one page of the request log, newest first.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function requests( WP_REST_Request $request ) {
+		$per_page = 50;
+		$page     = Plugin::requests()->page( max( 1, (int) $request['page'] ), $per_page );
+		if ( is_wp_error( $page ) ) {
+			return new WP_Error( $page->get_error_code(), $page->get_error_message(), array( 'status' => 500 ) );
+		}
+		return new WP_REST_Response(
+			array(
+				'rows'  => $page['rows'],
+				'total' => $page['total'],
+				'pages' => (int) ceil( $page['total'] / $per_page ),
+			)
+		);
 	}
 
 	/**

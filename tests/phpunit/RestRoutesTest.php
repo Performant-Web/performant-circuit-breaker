@@ -20,7 +20,7 @@ use WP_UnitTestCase;
 /**
  * Try now, Reset and settings.
  */
-class RestRoutesTest extends WP_UnitTestCase {
+class RestRoutesTest extends LifecycleTestCase {
 
 	const HOST = 'api.example.test';
 	const BASE = '/performant-circuit-breaker/v1';
@@ -87,6 +87,56 @@ class RestRoutesTest extends WP_UnitTestCase {
 			$this->assertSame( 401, $this->post( $route )->get_status(), $route );
 		}
 		$this->assertSame( 0, $this->lab->calls( self::HOST ) );
+	}
+
+	private function get_requests( array $params = array() ) {
+		$request = new WP_REST_Request( 'GET', self::BASE . '/requests' );
+		$request->set_query_params( $params );
+		return rest_do_request( $request );
+	}
+
+	private function seed_requests( int $count ): void {
+		global $wpdb;
+		$table = \Performant\CircuitBreaker\Lifecycle::requests_table();
+		$wpdb->query( "DELETE FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Test setup.
+		for ( $i = 0; $i < $count; $i++ ) {
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test setup.
+				$table,
+				array(
+					'recorded_at' => gmdate( 'Y-m-d H:i:s' ),
+					'host'        => 'seed.test',
+					'result'      => '200',
+				)
+			);
+		}
+	}
+
+	public function test_requests_answers_a_page_for_an_administrator_and_refuses_others() {
+		\Performant\CircuitBreaker\Lifecycle::install();
+		$this->seed_requests( 60 );
+
+		$response = $this->get_requests();
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 60, $data['total'] );
+		$this->assertSame( 2, $data['pages'] );
+		$this->assertCount( 50, $data['rows'] );
+
+		$past = $this->get_requests( array( 'page' => 99 ) );
+		$this->assertSame( 200, $past->get_status() );
+		$this->assertSame( array(), $past->get_data()['rows'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $this->get_requests()->get_status() );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->get_requests()->get_status() );
+	}
+
+	public function test_requests_is_500_when_the_table_cannot_be_read() {
+		update_option( \Performant\CircuitBreaker\Lifecycle::VERSION_OPTION, 1 );
+		$response = $this->get_requests();
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( 'perfbreaker_requests_unreadable', $response->get_data()['code'] );
 	}
 
 	public function test_try_now_makes_one_head_call_and_updates_the_row() {
