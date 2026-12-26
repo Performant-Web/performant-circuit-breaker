@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Lifecycle;
+use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Request\Gate;
@@ -153,5 +154,24 @@ class MultisiteTest extends GateTestCase {
 		$this->assertSame( array(), get_option( Store::OPTION ), 'The subsite option is unchanged.' );
 		restore_current_blog();
 		$this->assertSame( 'open', get_option( Store::OPTION )[ self::HOST ]['state'], 'The failures landed on the main site.' );
+	}
+
+	public function test_a_failed_insert_on_one_site_still_writes_the_other_sites_rows() {
+		global $wpdb;
+		$requests   = new Requests( $this->clock );
+		$main_table = Lifecycle::requests_table();
+		$requests->add( self::HOST, '', 5, '200' );
+		switch_to_blog( $this->sub );
+		$requests->add( self::HOST, '', 7, '200' );
+		$sub_table = Lifecycle::requests_table();
+		restore_current_blog();
+
+		$wpdb->query( "DROP TABLE {$main_table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Makes the first site's INSERT fail.
+		$requests->flush();
+		$sub_rows = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$sub_table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Test read of our own table.
+		$requests->reset();
+		Lifecycle::install(); // Put the main site's table back for the next test.
+
+		$this->assertSame( 1, $sub_rows, 'The second site still gets its row after the first site\'s INSERT fails.' );
 	}
 }

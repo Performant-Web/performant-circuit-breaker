@@ -104,8 +104,9 @@ final class Requests {
 		foreach ( $by_table as $table => $table_rows ) {
 			$first = $this->insert( $table, $table_rows );
 			if ( null === $first ) {
-				break; // A failed INSERT skips this request's pruning.
+				continue; // A failed INSERT skips only this table's prune; other sites' rows still get written.
 			}
+			// Ids from one multi-row INSERT may not be consecutive (innodb_autoinc_lock_mode 2 with concurrent inserts); a gap can only prune fewer rows, never more.
 			$last = $first + count( $table_rows ) - 1;
 			$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE recorded_at < %s OR id <= %d", $cutoff, $last - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
 		}
