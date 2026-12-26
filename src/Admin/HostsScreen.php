@@ -20,6 +20,7 @@ use Performant\CircuitBreaker\Rest\Routes;
 final class HostsScreen {
 
 	const SLUG = 'performant-circuit-breaker';
+	const TAB  = 'requests';
 
 	/**
 	 * Other plugins that block outside calls (SPEC §11), by folder.
@@ -120,12 +121,20 @@ final class HostsScreen {
 		$plugins = get_plugins();
 		$policy  = new NeverBlock();
 		$mode    = new Mode();
-		$table   = new HostsTable( self::names_by_folder( $plugins ) );
-		$records = Plugin::store()->all();
-		$table->load( $records, $policy, $mode );
+		$names   = self::names_by_folder( $plugins );
+		$tab     = $this->current_tab();
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Circuit Breaker', 'performant-circuit-breaker' ) . '</h1>';
+		$this->tabs( $tab );
 		echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Calls made with raw cURL, SDKs with their own client, or from the browser are not seen.', 'performant-circuit-breaker' ) . '</p></div>';
+		if ( self::TAB === $tab ) {
+			( new RequestLogTab( $names ) )->render();
+			echo '</div>';
+			return;
+		}
+		$table   = new HostsTable( $names );
+		$records = Plugin::store()->all();
+		$table->load( $records, $policy, $mode );
 		foreach ( $this->warnings( $plugins ) as $warning ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html( $warning ) . '</p></div>';
 		}
@@ -136,6 +145,46 @@ final class HostsScreen {
 		( new EarlyLoaderSection( $this->loader ) )->render();
 		$this->diagnostics( new Diagnostics( $records, $mode, $policy ) );
 		echo '</div>';
+	}
+
+	/**
+	 * The tab asked for: the request log, or the hosts by default.
+	 */
+	private function current_tab(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only view switch.
+		return isset( $_GET['tab'] ) && self::TAB === $_GET['tab'] ? self::TAB : 'hosts';
+	}
+
+	/**
+	 * Core's tab strip (design-guidance 12).
+	 *
+	 * @param string $current The current tab.
+	 */
+	private function tabs( string $current ): void {
+		$tabs = array(
+			'hosts'   => __( 'Hosts', 'performant-circuit-breaker' ),
+			self::TAB => __( 'Request log', 'performant-circuit-breaker' ),
+		);
+		echo '<nav class="nav-tab-wrapper" aria-label="' . esc_attr__( 'Circuit Breaker sections', 'performant-circuit-breaker' ) . '">';
+		foreach ( $tabs as $key => $label ) {
+			$url = add_query_arg(
+				array_filter(
+					array(
+						'page' => self::SLUG,
+						'tab'  => 'hosts' === $key ? '' : $key,
+					)
+				),
+				admin_url( 'tools.php' )
+			);
+			printf(
+				'<a href="%s" class="nav-tab%s"%s>%s</a>',
+				esc_url( $url ),
+				$key === $current ? ' nav-tab-active' : '',
+				$key === $current ? ' aria-current="page"' : '',
+				esc_html( $label )
+			);
+		}
+		echo '</nav>';
 	}
 
 	/**

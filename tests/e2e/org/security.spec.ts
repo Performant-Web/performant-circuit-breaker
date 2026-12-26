@@ -21,6 +21,9 @@ const REST: string[] = [
 	`${ NAMESPACE }/hosts/(?P<host>[^/]+)/try`,
 	`${ NAMESPACE }/hosts/(?P<host>[^/]+)/reset`,
 	`${ NAMESPACE }/settings`,
+	`${ NAMESPACE }/requests`,
+	`${ NAMESPACE }/loader/install`,
+	`${ NAMESPACE }/loader/remove`,
 ];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
@@ -30,7 +33,12 @@ const POSTS = [
 	{ path: `${ NAMESPACE }/hosts/${ HOST }/try`, body: {} },
 	{ path: `${ NAMESPACE }/hosts/${ HOST }/reset`, body: {} },
 	{ path: `${ NAMESPACE }/settings`, body: { mode: 'all' } },
+	{ path: `${ NAMESPACE }/loader/install`, body: {} },
+	{ path: `${ NAMESPACE }/loader/remove`, body: {} },
 ];
+
+// Our GET routes: read-only, but still for administrators with a nonce.
+const GETS = [ `${ NAMESPACE }/requests` ];
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
@@ -124,6 +132,20 @@ test.describe( 'Org pain suite: our entry points', () => {
 			const wrong = await page.request.post( restUrl( path ), { data: body, headers: { 'X-WP-Nonce': 'not-a-nonce' } } );
 			expect( wrong.status(), `administrator with a wrong nonce, ${ path }` ).toBe( 403 );
 			expect( ( await wrong.json() ).code, `administrator with a wrong nonce, ${ path }` ).toBe( 'rest_cookie_invalid_nonce' );
+		}
+
+		for ( const path of GETS ) {
+			const anon = await anonymous.request.get( restUrl( path ) );
+			expect( anon.status(), `anonymous, ${ path }` ).toBe( 401 );
+
+			const sub = await subscriber.request.get( restUrl( path ), { headers: { 'X-WP-Nonce': nonce } } );
+			expect( sub.status(), `subscriber with a valid nonce, ${ path }` ).toBe( 403 );
+
+			const noNonce = await page.request.get( restUrl( path ) );
+			expect( noNonce.status(), `administrator without a nonce, ${ path }` ).toBe( 401 );
+
+			const wrong = await page.request.get( restUrl( path ), { headers: { 'X-WP-Nonce': 'not-a-nonce' } } );
+			expect( wrong.status(), `administrator with a wrong nonce, ${ path }` ).toBe( 403 );
 		}
 
 		expect( mode(), 'refused calls leave the mode alone' ).toBe( modeBefore );
