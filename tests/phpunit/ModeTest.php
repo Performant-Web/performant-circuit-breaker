@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Policy\PluginRules;
 use WP_Error;
 use WP_UnitTestCase;
 
@@ -115,5 +116,17 @@ class ModeTest extends WP_UnitTestCase {
 		$mode->update( 'all' );
 
 		$this->assertArrayNotHasKey( Mode::OPTION, wp_load_alloptions() );
+	}
+
+	public function test_saving_the_mode_keeps_plugin_rules_and_saving_rules_keeps_the_mode() {
+		$mode = new Mode();
+		$mode->update( 'chosen', array( 'a.example.test' ) );
+		( new PluginRules() )->save( array( 'woocommerce' => 'never' ) );
+
+		$this->assertSame( 'chosen', ( new Mode() )->current() );
+		$this->assertSame( array( 'a.example.test' ), ( new Mode() )->chosen() );
+
+		( new Mode() )->update( 'all' );
+		$this->assertSame( array( 'woocommerce' => 'never' ), ( new PluginRules() )->stored() );
 	}
 }
