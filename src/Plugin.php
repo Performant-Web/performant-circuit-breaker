@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
+use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
@@ -52,6 +53,23 @@ final class Plugin {
 	 * @var Trips|null
 	 */
 	private static ?Trips $trips = null;
+
+	/**
+	 * The request log.
+	 *
+	 * @var Requests|null
+	 */
+	private static ?Requests $requests = null;
+
+	/**
+	 * The request log.
+	 */
+	public static function requests(): Requests {
+		if ( null === self::$requests ) {
+			self::$requests = new Requests();
+		}
+		return self::$requests;
+	}
 
 	/**
 	 * The trip log.

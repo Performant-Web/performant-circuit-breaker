@@ -8,6 +8,7 @@
 namespace Performant\CircuitBreaker\Request;
 
 use Performant\CircuitBreaker\Host\Normaliser;
+use Performant\CircuitBreaker\Log\Requests;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
@@ -34,6 +35,13 @@ final class Gate {
 	 * @var callable
 	 */
 	private $now;
+
+	/**
+	 * The request log; the plugin's own when null.
+	 *
+	 * @var Requests|null
+	 */
+	private $requests;
 
 	/**
 	 * Built on first need.
@@ -68,10 +76,12 @@ final class Gate {
 	 *
 	 * @param Store|null    $store The host store; defaults to the plugin's.
 	 * @param callable|null $now   Returns the current Unix time; defaults to time().
+	 * @param Requests|null $requests The request log; defaults to the plugin's.
 	 */
-	public function __construct( ?Store $store = null, ?callable $now = null ) {
-		$this->store = $store;
-		$this->now   = $now ?? 'time';
+	public function __construct( ?Store $store = null, ?callable $now = null, ?Requests $requests = null ) {
+		$this->store    = $store;
+		$this->now      = $now ?? 'time';
+		$this->requests = $requests;
 	}
 
 	/**
@@ -150,6 +160,8 @@ final class Gate {
 		if ( null === $found ) {
 			return false;
 		}
+
+		( $this->requests ?? Plugin::requests() )->add( $found[0], (string) $found[1]['plugin'], null, 'blocked' );
 
 		return $this->error( $found[0], $found[1] );
 	}
