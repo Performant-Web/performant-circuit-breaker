@@ -92,8 +92,9 @@ class DrillTest extends LifecycleTestCase {
 	}
 
 	public function test_the_log_shows_tripped_trial_closed_in_order() {
-		$host = 'api.example.test';
-		$this->lab->script( $host, array( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), 200 ) );
+		$host  = 'api.example.test';
+		$error = 'cURL error 28: Operation timed out for https://' . $host . '/x?key=SECRET';
+		$this->lab->script( $host, array( new WP_Error( 'http_request_failed', $error ), new WP_Error( 'http_request_failed', $error ), new WP_Error( 'http_request_failed', $error ), new WP_Error( 'http_request_failed', $error ), new WP_Error( 'http_request_failed', $error ), 200 ) );
 		for ( $i = 0; $i < 5; $i++ ) {
 			wp_remote_get( 'https://' . $host . '/x?key=SECRET' );
 		}
@@ -104,5 +105,20 @@ class DrillTest extends LifecycleTestCase {
 		$events = array_column( array_reverse( $this->trips->recent() ), 'event' );
 		$this->assertSame( array( 'tripped', 'trial', 'closed' ), $events );
 		$this->assertSame( array( $host ), array_unique( array_column( $this->trips->recent(), 'host' ) ) );
+	}
+
+	public function test_nothing_stored_holds_the_path_or_the_key() {
+		$error = 'cURL error 28: Operation timed out for https://api.example.test/x?key=SECRET';
+		$this->lab->script( 'api.example.test', array_fill( 0, 5, new WP_Error( 'http_request_failed', $error ) ) );
+		for ( $i = 0; $i < 5; $i++ ) {
+			wp_remote_get( 'https://api.example.test/x?key=SECRET' );
+		}
+		$this->trips->flush();
+
+		$stored = wp_json_encode( $this->trips->recent( 1000 ) ) . wp_json_encode( get_option( Store::OPTION ) );
+		$this->assertNotEmpty( $this->trips->recent( 1000 ) );
+		$this->assertStringContainsString( 'api.example.test', $stored );
+		$this->assertStringNotContainsString( 'SECRET', $stored );
+		$this->assertStringNotContainsString( '/x', $stored );
 	}
 }

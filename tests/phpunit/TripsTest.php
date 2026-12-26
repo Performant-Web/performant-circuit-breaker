@@ -7,6 +7,7 @@
 
 namespace Performant\CircuitBreaker\Tests;
 
+use Performant\CircuitBreaker\Host\Normaliser;
 use Performant\CircuitBreaker\Lifecycle;
 use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Plugin;
@@ -200,12 +201,49 @@ class TripsTest extends LifecycleTestCase {
 	}
 
 	public function test_no_row_holds_a_path_or_query() {
-		$this->fire( 'api.example.test', 'tripped', array( 'last_error' => 'cURL error 28: Operation timed out' ) );
+		// The Recorder stores the error after Normaliser::scrub(), so the log receives the scrubbed text.
+		$scrubbed = Normaliser::scrub( 'cURL error 28: Operation timed out for https://api.example.test/x?key=SECRET' );
+		$this->fire( 'api.example.test', 'tripped', array( 'last_error' => $scrubbed ) );
 
-		foreach ( $this->rows() as $row ) {
+		$rows = $this->rows();
+		$this->assertCount( 1, $rows );
+		foreach ( $rows as $row ) {
 			$this->assertStringNotContainsString( 'SECRET', implode( ' ', $row ) );
 			$this->assertStringNotContainsString( '/x', implode( ' ', $row ) );
 		}
+	}
+
+	public function test_a_failed_insert_stops_the_writes_and_the_pruning() {
+		$this->insert_row( 'old.example.test', 31 );
+		$queries = array();
+		$inserts = 0;
+		$fail    = static function ( $query ) use ( &$queries, &$inserts ) {
+			$queries[] = $query;
+			if ( 0 === strpos( $query, 'INSERT' ) && 2 === ++$inserts ) {
+				return 'SELECT * FROM perfbreaker_no_such_table';
+			}
+			return $query;
+		};
+		add_filter( 'query', $fail );
+
+		do_action( 'perfbreaker_transition', 'a.example.test', 'closed', array() );
+		do_action( 'perfbreaker_transition', 'b.example.test', 'closed', array() );
+		$this->trips->flush();
+		remove_filter( 'query', $fail );
+
+		$deletes = array_filter( $queries, static fn( $query ) => 0 === strpos( $query, 'DELETE' ) );
+		$this->assertSame( array(), $deletes );
+		$this->assertSame( array( 'old.example.test', 'a.example.test' ), array_column( $this->rows(), 'host' ) );
+	}
+
+	public function test_a_non_array_record_writes_a_row_without_a_warning() {
+		do_action( 'perfbreaker_transition', 'a.example.test', 'tripped', 'not-an-array' );
+		$this->trips->flush();
+
+		$rows = $this->rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( '', $rows[0]['plugin'] );
+		$this->assertSame( '', $rows[0]['detail'] );
 	}
 
 	public function test_the_plugin_has_a_trip_log() {
