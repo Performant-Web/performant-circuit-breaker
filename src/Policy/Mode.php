@@ -87,11 +87,16 @@ final class Mode {
 			return $hosts;
 		}
 
+		// Keep every other key (plugin rules, later settings): only ours change.
+		$stored = get_option( self::OPTION, array() );
 		update_option(
 			self::OPTION,
-			array(
-				'mode'   => $mode,
-				'chosen' => $hosts,
+			array_merge(
+				is_array( $stored ) ? $stored : array(),
+				array(
+					'mode'   => $mode,
+					'chosen' => $hosts,
+				)
 			),
 			false
 		);

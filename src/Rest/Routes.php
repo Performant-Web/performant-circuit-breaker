@@ -15,6 +15,7 @@ use Performant\CircuitBreaker\Loader\MuInstaller;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\Policy\PluginRules;
 use Performant\CircuitBreaker\Request\Probe;
 use WP_Error;
 use WP_REST_Request;
@@ -80,14 +81,19 @@ final class Routes {
 				'callback'            => array( $this, 'settings' ),
 				'permission_callback' => array( $this, 'can_manage' ),
 				'args'                => array(
-					'mode'        => array(
+					'mode'         => array(
 						'type' => 'string',
 						'enum' => Mode::MODES,
 					),
-					'chosen'      => $this->list_arg( Mode::MAX_CHOSEN ),
-					'never_block' => $this->list_arg( NeverBlock::MAX_HOSTS ),
-					'unprotected' => $this->list_arg( NeverBlock::MAX_HOSTS ),
-					'keep_data'   => array( 'type' => 'boolean' ),
+					'chosen'       => $this->list_arg( Mode::MAX_CHOSEN ),
+					'never_block'  => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'unprotected'  => $this->list_arg( NeverBlock::MAX_HOSTS ),
+					'keep_data'    => array( 'type' => 'boolean' ),
+					// The choices are checked by PluginRules, so a bad one answers perfbreaker_invalid_plugin_rules.
+					'plugin_rules' => array(
+						'type'                 => 'object',
+						'additionalProperties' => array( 'type' => 'string' ),
+					),
 				),
 			)
 		);
@@ -275,6 +281,14 @@ final class Routes {
 			return $clean;
 		}
 
+		$rules = new PluginRules();
+		if ( $request->has_param( 'plugin_rules' ) ) {
+			$checked = $rules->validate( $request['plugin_rules'] );
+			if ( is_wp_error( $checked ) ) {
+				return $checked;
+			}
+		}
+
 		// Mode::update() validates before it saves, and nothing has been saved yet.
 		$saved = $mode->update(
 			$request->has_param( 'mode' ) ? (string) $request['mode'] : $mode->current(),
@@ -287,6 +301,9 @@ final class Routes {
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}
+		if ( $request->has_param( 'plugin_rules' ) ) {
+			$rules->save( $request['plugin_rules'] );
+		}
 		if ( $request->has_param( 'keep_data' ) ) {
 			self::save_keep_data( (bool) $request['keep_data'] );
 		}
@@ -295,11 +312,12 @@ final class Routes {
 		$policy = new NeverBlock();
 		return new WP_REST_Response(
 			array(
-				'mode'        => $mode->current(),
-				'chosen'      => $mode->chosen(),
-				'never_block' => $policy->lists()['hosts'],
-				'unprotected' => $policy->lists()['unprotected'],
-				'keep_data'   => '1' === get_option( Lifecycle::KEEP_OPTION ),
+				'mode'         => $mode->current(),
+				'chosen'       => $mode->chosen(),
+				'never_block'  => $policy->lists()['hosts'],
+				'unprotected'  => $policy->lists()['unprotected'],
+				'plugin_rules' => (object) ( new PluginRules() )->stored(),
+				'keep_data'    => '1' === get_option( Lifecycle::KEEP_OPTION ),
 			)
 		);
 	}

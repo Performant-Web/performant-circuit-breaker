@@ -11,6 +11,7 @@ namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Policy\PluginRules;
 use Performant\CircuitBreaker\Rest\Routes;
 use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\HttpLab;
@@ -276,6 +277,44 @@ class RestRoutesTest extends LifecycleTestCase {
 		$this->assertSame( 'bad host', $response->get_data()['data']['host'] );
 		$this->assertSame( 'off', ( new Mode() )->current() );
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
+	}
+
+	public function test_settings_saves_plugin_rules_and_answers_them() {
+		$response = $this->post(
+			'/settings',
+			array(
+				'plugin_rules' => array(
+					'a' => 'never',
+					'b' => 'none',
+				),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertEquals( (object) array( 'a' => 'never' ), $response->get_data()['plugin_rules'] );
+		$this->assertSame( array( 'a' => 'never' ), ( new PluginRules() )->stored() );
+	}
+
+	public function test_a_bad_rule_list_with_a_valid_mode_saves_neither() {
+		$response = $this->post(
+			'/settings',
+			array(
+				'mode'         => 'all',
+				'plugin_rules' => array( 'a/b' => 'never' ),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfbreaker_invalid_plugin_rules', $response->get_data()['code'] );
+		$this->assertStringContainsString( 'a/b', $response->get_data()['message'] );
+		$this->assertSame( 'off', ( new Mode() )->current() );
+		$this->assertSame( array(), ( new PluginRules() )->stored() );
+	}
+
+	public function test_an_editor_cannot_save_plugin_rules() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $this->post( '/settings', array( 'plugin_rules' => array( 'a' => 'never' ) ) )->get_status() );
+		$this->assertSame( array(), ( new PluginRules() )->stored() );
 	}
 
 	public function test_settings_keep_data_true_saves_1_and_false_deletes_it() {
