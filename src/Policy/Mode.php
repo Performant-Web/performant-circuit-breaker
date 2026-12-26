@@ -19,15 +19,21 @@ final class Mode {
 	const MODES      = array( 'off', 'all', 'chosen' );
 	const MAX_CHOSEN = 200;
 
+	const TIMEOUT_MIN     = 1;
+	const TIMEOUT_MAX     = 10;
+	const TIMEOUT_DEFAULT = 2;
+
 	const DEFAULTS = array(
-		'mode'   => 'off',
-		'chosen' => array(),
+		'mode'              => 'off',
+		'chosen'            => array(),
+		'shorten_timeout'   => false,
+		'shortened_timeout' => self::TIMEOUT_DEFAULT,
 	);
 
 	/**
 	 * The stored mode for this request, read on first need.
 	 *
-	 * @var array{mode: string, chosen: string[]}|null
+	 * @var array{mode: string, chosen: string[], shorten_timeout: bool, shortened_timeout: int}|null
 	 */
 	private $state = null;
 
@@ -47,6 +53,74 @@ final class Mode {
 	 */
 	public function chosen(): array {
 		return $this->state()['chosen'];
+	}
+
+	/**
+	 * Whether a host that starts failing gets a shorter timeout (F13).
+	 *
+	 * @return bool
+	 */
+	public function shorten_timeout(): bool {
+		return $this->state()['shorten_timeout'];
+	}
+
+	/**
+	 * The shortened timeout in seconds, TIMEOUT_MIN to TIMEOUT_MAX.
+	 *
+	 * @return int
+	 */
+	public function shortened_timeout(): int {
+		return $this->state()['shortened_timeout'];
+	}
+
+	/**
+	 * Whether a typed timeout is a whole number of seconds in range. Strings count only when all digits,
+	 * so "2.5" is refused.
+	 *
+	 * @param mixed $value The value as received.
+	 * @return bool
+	 */
+	public static function valid_timeout( $value ): bool {
+		if ( is_string( $value ) && ctype_digit( $value ) ) {
+			$value = (int) $value;
+		}
+
+		return is_int( $value ) && $value >= self::TIMEOUT_MIN && $value <= self::TIMEOUT_MAX;
+	}
+
+	/**
+	 * The answer for a timeout outside the allowed range.
+	 *
+	 * @return WP_Error
+	 */
+	public static function timeout_error(): WP_Error {
+		return new WP_Error(
+			'perfbreaker_invalid_timeout',
+			__( 'The shortened timeout must be between 1 and 10 seconds.', 'performant-circuit-breaker' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	/**
+	 * Saves the shortened-timeout keys and keeps every other key. Call only after valid_timeout() accepted $seconds.
+	 *
+	 * @param bool $shorten Whether shortening is on.
+	 * @param int  $seconds The shortened timeout.
+	 */
+	public function update_timeout( bool $shorten, int $seconds ): void {
+		$stored = get_option( self::OPTION, array() );
+		update_option(
+			self::OPTION,
+			array_merge(
+				is_array( $stored ) ? $stored : array(),
+				array(
+					'shorten_timeout'   => $shorten,
+					'shortened_timeout' => $seconds,
+				)
+			),
+			false
+		);
+		$this->state = null;
 	}
 
 	/**
@@ -138,7 +212,7 @@ final class Mode {
 	/**
 	 * The stored option, read once. A missing or corrupt value reads as the default, so it never turns blocking on.
 	 *
-	 * @return array{mode: string, chosen: string[]}
+	 * @return array{mode: string, chosen: string[], shorten_timeout: bool, shortened_timeout: int}
 	 */
 	private function state(): array {
 		if ( null !== $this->state ) {
@@ -152,8 +226,10 @@ final class Mode {
 		}
 
 		$this->state = array(
-			'mode'   => $raw['mode'],
-			'chosen' => is_array( $raw['chosen'] ?? null ) ? array_values( array_filter( $raw['chosen'], 'is_string' ) ) : array(),
+			'mode'              => $raw['mode'],
+			'chosen'            => is_array( $raw['chosen'] ?? null ) ? array_values( array_filter( $raw['chosen'], 'is_string' ) ) : array(),
+			'shorten_timeout'   => true === ( $raw['shorten_timeout'] ?? false ),
+			'shortened_timeout' => self::valid_timeout( $raw['shortened_timeout'] ?? null ) ? (int) $raw['shortened_timeout'] : self::TIMEOUT_DEFAULT,
 		);
 
 		return $this->state;
