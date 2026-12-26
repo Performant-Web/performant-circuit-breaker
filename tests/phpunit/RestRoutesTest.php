@@ -11,6 +11,7 @@ namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
+use Performant\CircuitBreaker\Rest\Routes;
 use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\HttpLab;
 use WP_REST_Request;
@@ -39,6 +40,7 @@ class RestRoutesTest extends LifecycleTestCase {
 		do_action( 'rest_api_init', $wp_rest_server );
 		delete_option( Mode::OPTION );
 		delete_option( 'perfbreaker_never_block' );
+		delete_option( 'perfbreaker_keep_data' );
 		$this->lab = new HttpLab();
 		$this->lab->install();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
@@ -274,5 +276,66 @@ class RestRoutesTest extends LifecycleTestCase {
 		$this->assertSame( 'bad host', $response->get_data()['data']['host'] );
 		$this->assertSame( 'off', ( new Mode() )->current() );
 		$this->assertFalse( get_option( 'perfbreaker_never_block' ) );
+	}
+
+	public function test_settings_keep_data_true_saves_1_and_false_deletes_it() {
+		$on = $this->post( '/settings', array( 'keep_data' => true ) );
+
+		$this->assertSame( 200, $on->get_status() );
+		$this->assertSame( '1', get_option( 'perfbreaker_keep_data' ) );
+		$this->assertTrue( $on->get_data()['keep_data'] );
+
+		$off = $this->post( '/settings', array( 'keep_data' => false ) );
+
+		$this->assertSame( 200, $off->get_status() );
+		$this->assertFalse( get_option( 'perfbreaker_keep_data' ) );
+		$this->assertFalse( $off->get_data()['keep_data'] );
+	}
+
+	public function test_settings_with_a_non_boolean_keep_data_saves_nothing() {
+		update_option( 'perfbreaker_keep_data', '1' );
+
+		$response = $this->post(
+			'/settings',
+			array(
+				'mode'      => 'all',
+				'keep_data' => 'maybe',
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+		$this->assertSame( '1', get_option( 'perfbreaker_keep_data' ) );
+		$this->assertSame( 'off', ( new Mode() )->current() );
+	}
+
+	public function test_without_manage_options_keep_data_is_not_saved() {
+		update_option( 'perfbreaker_keep_data', '1' );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->post( '/settings', array( 'keep_data' => false ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $this->post( '/settings', array( 'keep_data' => false ) )->get_status() );
+
+		$this->assertSame( '1', get_option( 'perfbreaker_keep_data' ) );
+	}
+
+	public function test_reset_releases_the_lock_when_a_transition_hook_throws() {
+		$this->open_host();
+		$boom = static function () {
+			throw new \RuntimeException( 'hook failed' );
+		};
+		add_action( 'perfbreaker_transition', $boom, 10, 2 );
+
+		try {
+			Routes::reset_host( self::HOST );
+			$this->fail( 'The hook exception should reach the caller.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'hook failed', $e->getMessage() );
+		} finally {
+			remove_action( 'perfbreaker_transition', $boom, 10 );
+		}
+
+		$this->assertTrue( Plugin::store()->acquire_lock( self::HOST ), 'The trial lock must be released after a throw.' );
 	}
 }
