@@ -300,7 +300,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 - **Install:** creates the log table `{prefix}perfbreaker_log` (verified with `SHOW TABLES`; failure shows on our screen and leaves the schema version unchanged so the next admin page load tries again), sets mode "off". No notice and no cron event. Starts watching at once. On a network, network activation installs on each site and a new site gets it when created; a deleted site's table is dropped with it.
 - **Upgrade:** versioned, idempotent migrations (`perfbreaker_db_version`), run at activation and on `admin_init` when the stored version is older, tested from every released version.
 - **Deactivate:** stops watching and blocking at once; every blocked host is released (each fires `perfbreaker_transition` with `released`; trial locks are removed); the early-loader file is left in place but does nothing (it loads nothing when the plugin is inactive); data is kept.
-- **Uninstall:** removes options, table, transients and the early-loader file we wrote, unless "keep data" is ticked.
+- **Uninstall:** removes options, table and transients, unless "keep data" is ticked; removes the early-loader file when it carries our marker line (once on a network), whether or not "keep data" is ticked.
 
 ## 15. Open questions
 

@@ -1,5 +1,5 @@
 /**
- * Tools → Circuit Breaker: Try now and Reset on each row, and the Settings form (SPEC F5, F2, F6).
+ * Tools → Circuit Breaker: Try now and Reset on each row, the Settings form and the early loader (SPEC F5, F2, F6, F7).
  * Plain script, no build step; it talks to the plugin's REST routes with wp.apiFetch.
  */
 ( function () {
@@ -118,11 +118,54 @@
 		chosen.hidden = form.querySelector( 'input[name="mode"]:checked' )?.value !== 'chosen';
 	}
 
+	/** Redraws the early loader's status part after Install or Remove. */
+	function drawLoader( status ) {
+		const strings = config.loader;
+		const body = document.getElementById( 'perfbreaker-loader-body' );
+		body.textContent = '';
+		document.getElementById( 'perfbreaker-loader' ).dataset.status = status;
+		let action = 'install';
+		if ( status === 'installed' ) {
+			const [ before, after ] = strings.installed.split( '%s' );
+			const line = el( 'p', '', before );
+			line.appendChild( el( 'code', '', strings.path ) );
+			line.appendChild( document.createTextNode( after || '' ) );
+			body.appendChild( line );
+			action = 'remove';
+		}
+		const button = el( 'button', 'button perfbreaker-loader-action', strings[ action ] );
+		button.type = 'button';
+		button.dataset.action = action;
+		const holder = el( 'p' );
+		holder.appendChild( button );
+		body.appendChild( holder );
+	}
+
+	function loaderAct( button ) {
+		const notice = document.getElementById( 'perfbreaker-loader-notice' );
+		notice.textContent = '';
+		button.disabled = true;
+		apiFetch( { path: `${ config.path }/loader/${ button.dataset.action }`, method: 'POST' } )
+			.then( ( response ) => drawLoader( response.status ) )
+			.catch( ( error ) => {
+				button.disabled = false;
+				const box = el( 'div', 'notice notice-error inline' );
+				box.appendChild( el( 'p', '', error.message || String( error ) ) );
+				notice.appendChild( box );
+			} );
+	}
+
 	document.addEventListener( 'click', ( event ) => {
 		const button = event.target.closest( '.perfbreaker-action' );
 		if ( button ) {
 			event.preventDefault();
 			act( button );
+			return;
+		}
+		const loaderButton = event.target.closest( '.perfbreaker-loader-action' );
+		if ( loaderButton ) {
+			event.preventDefault();
+			loaderAct( loaderButton );
 		}
 	} );
 

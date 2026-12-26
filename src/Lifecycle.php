@@ -62,10 +62,15 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Uninstall: our data on every site, except what "keep data" keeps.
+	 * Uninstall: our data on every site, except what "keep data" keeps, and the early-loader file
+	 * when it carries our marker, once for the network ("keep data" does not keep it: SPEC §9 Data).
+	 *
+	 * @param string $loader_dir The mu-plugins folder; WPMU_PLUGIN_DIR when empty (tests pass another).
 	 */
-	public static function uninstall(): void {
+	public static function uninstall( $loader_dir = '' ): void {
 		self::each_site( is_multisite(), array( self::class, 'remove_data' ) );
+		require_once __DIR__ . '/Loader/MuInstaller.php';
+		( new Loader\MuInstaller( (string) $loader_dir ) )->remove();
 	}
 
 	/**
