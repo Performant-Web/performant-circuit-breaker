@@ -12,8 +12,10 @@ namespace Performant\CircuitBreaker\Tests;
 use Performant\CircuitBreaker\Admin\Diagnostics;
 use Performant\CircuitBreaker\Host\Normaliser;
 use Performant\CircuitBreaker\Lifecycle;
+use Performant\CircuitBreaker\Log\Trips;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\State\Store;
+use Performant\CircuitBreaker\Tests\Lab\TestClock;
 
 /**
  * SPEC §7, §10.
@@ -112,6 +114,70 @@ class DiagnosticsTest extends LifecycleTestCase {
 		$text = $this->text( array( 'a.example.test' => $this->open( 1000 ) ) );
 		$this->assertStringContainsString( 'Another blocker is active: reqlock', $text );
 		$this->assertStringContainsString( 'Mode is off and 1 hosts would be paused', $text );
+	}
+
+	public function test_wp_http_block_external_on_is_reported() {
+		$text = ( new Diagnostics( array(), null, null, fn() => true ) )->text();
+		$this->assertStringContainsString( 'WP_HTTP_BLOCK_EXTERNAL: on', $text );
+		$this->assertStringContainsString( 'WP_HTTP_BLOCK_EXTERNAL is on, so WordPress blocks outside calls itself', $text );
+	}
+
+	public function test_wp_http_block_external_off_is_not_reported_as_a_problem() {
+		$text = ( new Diagnostics( array(), null, null, fn() => false ) )->text();
+		$this->assertStringContainsString( 'WP_HTTP_BLOCK_EXTERNAL: off', $text );
+		$this->assertStringNotContainsString( 'WP_HTTP_BLOCK_EXTERNAL is on', $text );
+	}
+
+	public function test_counts_line_has_every_status_total() {
+		update_option( Mode::OPTION, array( 'mode' => 'chosen', 'chosen' => array( 'p.example.test' ) ) ); // phpcs:ignore
+		$text = $this->text(
+			array(
+				'p.example.test' => $this->open( 1000 ),
+				'q.example.test' => $this->open( 1000 ),
+				'w.example.test' => Store::fresh_record(),
+				'wordpress.org'  => $this->open( 1000 ),
+			)
+		);
+		$this->assertStringContainsString( 'Hosts: 4 tracked (never_blocked=1, paused=1, watching=1, would_pause=1)', $text );
+	}
+
+	public function test_trip_log_lines_are_newest_first_and_scrubbed() {
+		$clock = new TestClock();
+		$trips = new Trips( $clock );
+		$trips->record(
+			'a.example.test',
+			'tripped',
+			array(
+				'last_error' => 'Failed https://api.example.test/x?key=SECRET',
+				'plugin'     => 'acme',
+			)
+		);
+		$trips->flush();
+		$clock->advance( 60 );
+		$trips->record( 'b.example.test', 'closed', array( 'plugin' => 'beta' ) );
+		$trips->flush();
+
+		$text = $this->text();
+		$this->assertMatchesRegularExpression( '/^2026-01-01 00:01:00 UTC \| b\.example\.test \| closed \|  \| beta$/m', $text );
+		$this->assertMatchesRegularExpression( '/^2026-01-01 00:00:00 UTC \| a\.example\.test \| tripped \| .+ \| acme$/m', $text );
+		$this->assertLessThan( strpos( $text, 'a.example.test | tripped' ), strpos( $text, 'b.example.test | closed' ) );
+		$this->assertStringNotContainsString( 'SECRET', $text );
+		$this->assertStringNotContainsString( '/x', $text );
+	}
+
+	public function test_site_health_reads_the_trip_log_once() {
+		$sql = array();
+		add_filter(
+			'query',
+			function ( $query ) use ( &$sql ) {
+				$sql[] = (string) $query;
+				return $query;
+			}
+		);
+		( new Diagnostics( array() ) )->site_health( array() );
+		remove_all_filters( 'query' );
+		$reads = array_filter( $sql, fn( $q ) => str_contains( $q, Lifecycle::table() ) );
+		$this->assertCount( 1, $reads );
 	}
 
 	public function test_site_health_gets_the_section() {

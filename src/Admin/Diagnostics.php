@@ -25,13 +25,23 @@ final class Diagnostics {
 	const MAX_TRIPS = 20;
 
 	/**
+	 * Replaces the WP_HTTP_BLOCK_EXTERNAL check in tests. Untyped: PHP does not allow callable as a property type.
+	 *
+	 * @var callable|null
+	 */
+	private $blocks_external;
+
+	/**
 	 * Constructor. Everything is read on demand.
 	 *
 	 * @param array<string, array<string, mixed>>|null $records Stored host records; read from the store when null.
 	 * @param Mode|null                                $mode    The mode; a new one when null.
 	 * @param NeverBlock|null                          $policy  The never-block policy; a new one when null.
+	 * @param callable|null                            $blocks_external Says whether WP_HTTP_BLOCK_EXTERNAL is on; reads the constant when null. Lets a test drive it.
 	 */
-	public function __construct( private ?array $records = null, private ?Mode $mode = null, private ?NeverBlock $policy = null ) {}
+	public function __construct( private ?array $records = null, private ?Mode $mode = null, private ?NeverBlock $policy = null, ?callable $blocks_external = null ) {
+		$this->blocks_external = $blocks_external;
+	}
 
 	/**
 	 * Adds the Site Health → Info hook.
@@ -47,9 +57,10 @@ final class Diagnostics {
 	 * @return array<string, mixed>
 	 */
 	public function site_health( $info ): array {
-		$info   = (array) $info;
-		$fields = array();
-		foreach ( $this->sections() as $key => $lines ) {
+		$info     = (array) $info;
+		$fields   = array();
+		$sections = $this->sections();
+		foreach ( $sections as $key => $lines ) {
 			if ( in_array( $key, array( 'settings', 'hosts_summary', 'problems' ), true ) ) {
 				foreach ( $lines as $i => $line ) {
 					$fields[ "{$key}_{$i}" ] = $this->field( $line );
@@ -58,7 +69,7 @@ final class Diagnostics {
 		}
 		$fields['diagnostics']              = array(
 			'label'   => __( 'Diagnostics', 'performant-circuit-breaker' ),
-			'value'   => $this->text(),
+			'value'   => $this->text( $sections ),
 			'private' => false,
 		);
 		$info['performant-circuit-breaker'] = array(
@@ -69,10 +80,12 @@ final class Diagnostics {
 	}
 
 	/**
-	 * The whole text.
+	 * The whole text. Pass sections already built to avoid reading the store and the log twice.
+	 *
+	 * @param array<string, string[]>|null $sections Sections from sections(); built when null.
 	 */
-	public function text(): string {
-		return implode( "\n", array_merge( ...array_values( $this->sections() ) ) );
+	public function text( ?array $sections = null ): string {
+		return implode( "\n", array_merge( ...array_values( $sections ?? $this->sections() ) ) );
 	}
 
 	/**
@@ -157,6 +170,9 @@ final class Diagnostics {
 	 * Is WP_HTTP_BLOCK_EXTERNAL on?
 	 */
 	private function blocks_external(): bool {
+		if ( null !== $this->blocks_external ) {
+			return (bool) ( $this->blocks_external )();
+		}
 		return defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL;
 	}
 
