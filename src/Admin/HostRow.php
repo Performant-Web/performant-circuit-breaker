@@ -36,7 +36,8 @@ final class HostRow {
 			$status = 'never_blocked';
 		} elseif ( 'open' !== ( $record['state'] ?? 'closed' ) ) {
 			$status = 'watching';
-			if ( $failing && ! $mode->blocks( $host ) && $mode->shorten_timeout() ) {
+			// Only mode chosen predicts a pause for a host not chosen; mode off changes nothing (SPEC §12).
+			if ( $failing && 'chosen' === $mode->current() && ! $mode->blocks( $host ) && $mode->shorten_timeout() ) {
 				$status = 'would_pause';
 			}
 		} else {

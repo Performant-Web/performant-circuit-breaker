@@ -111,6 +111,20 @@ class ModeTest extends WP_UnitTestCase {
 		$this->assertFalse( $mode->blocks( 'a.example.test' ) );
 	}
 
+	public function test_option_with_only_timeout_keys_reads_as_off_and_keeps_them() {
+		update_option(
+			Mode::OPTION,
+			array(
+				'shorten_timeout'   => true,
+				'shortened_timeout' => 4,
+			)
+		);
+		$mode = new Mode();
+		$this->assertSame( 'off', $mode->current() );
+		$this->assertTrue( $mode->shorten_timeout() );
+		$this->assertSame( 4, $mode->shortened_timeout() );
+	}
+
 	public function test_option_is_not_autoloaded() {
 		$mode = new Mode();
 		$mode->update( 'all' );
