@@ -7,12 +7,15 @@
 
 namespace Performant\CircuitBreaker\Tests;
 
+use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\PluginRules;
 use Performant\CircuitBreaker\Request\Gate;
 use Performant\CircuitBreaker\Request\Observer;
 use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\QueryCounter;
+use ReflectionProperty;
+use Performant\CircuitBreaker\Log\Requests;
 use WP_Error;
 
 /**
@@ -54,6 +57,16 @@ class PluginRulesTest extends GateTestCase {
 		return 'https://' . $host . '/x';
 	}
 
+	/**
+	 * The row the Gate buffered last for the request log; Requests is final, so its buffer is read.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function newest_logged_row(): array {
+		$buffer = ( new ReflectionProperty( Requests::class, 'buffer' ) )->getValue( Plugin::requests() );
+		return end( $buffer );
+	}
+
 	public function test_never_passes_that_plugin_while_another_is_paused() {
 		$this->set_mode( 'all' );
 		( new PluginRules() )->save(
@@ -87,6 +100,11 @@ class PluginRulesTest extends GateTestCase {
 		$this->assertStringContainsString( 'bad', $result->get_error_message() );
 		$this->assertStringContainsString( '5 minutes', $result->get_error_message() );
 		$this->assertSame( 'bad', $result->get_error_data()['plugin'] );
+
+		// The log is only buffered here (no table in this case), so read the newest buffered row.
+		$logged = $this->newest_logged_row();
+		$this->assertSame( 'blocked', $logged['result'] );
+		$this->assertSame( 'bad', $logged['plugin'] );
 
 		$calls = $this->lab->calls( self::HOST );
 		$this->call_as( 'bystander' );
@@ -179,11 +197,43 @@ class PluginRulesTest extends GateTestCase {
 		$this->call_as( 'bad' );
 		$this->clock->advance( 600 );
 		$this->lab->script( self::HOST, array( 200 ) );
-		$calls = $this->lab->calls( self::HOST );
+		$calls  = $this->lab->calls( self::HOST );
+		$nested = null;
+		// Fires inside the trial's own call, before the Observer ends it: a second call now must not reach the network.
+		$second = function ( $response, $context, $class_name, $args, $url ) use ( &$nested ) {
+			if ( null !== $nested || 'response' !== $context || $this->url() !== $url ) {
+				return;
+			}
+			// Mark it before the call, so the nested answer does not re-enter this listener.
+			$nested = true;
+			$nested = wp_remote_get( $this->url() );
+		};
+		add_action( 'http_api_debug', $second, 1, 5 );
 
 		wp_remote_get( $this->url() );
+		remove_action( 'http_api_debug', $second, 1 );
 
-		$this->assertSame( $calls + 1, $this->lab->calls( self::HOST ) );
+		$this->assertSame( $calls + 1, $this->lab->calls( self::HOST ), 'Only the trial reached the network.' );
+		$this->assertInstanceOf( WP_Error::class, $nested );
+		$this->assertSame( 'perfbreaker_open', $nested->get_error_code() );
+		$record = $this->store->get( self::HOST );
+		$this->assertSame( 'closed', $record['state'] );
+		$this->assertCount( 0, $record['failures'] );
+	}
+
+	public function test_a_never_call_to_an_open_due_host_keeps_its_timeout_and_the_trial_lock() {
+		$this->set_mode( 'all' );
+		( new PluginRules() )->save( array( 'good' => 'never' ) );
+		$this->trip();
+		$this->clock->advance( 600 );
+		$this->call_as( 'good' );
+		$this->lab->script( self::HOST, array( 200 ) );
+
+		wp_remote_get( $this->url(), array( 'timeout' => 10 ) );
+
+		$args = $this->lab->last_args( self::HOST );
+		$this->assertSame( 10, $args['timeout'], 'A never call keeps its own timeout, not the trial cap.' );
+		$this->assertTrue( $this->store->acquire_lock( self::HOST ), 'A never call does not take the trial lock.' );
 	}
 
 	public function test_a_valid_list_saves_and_reads_back() {

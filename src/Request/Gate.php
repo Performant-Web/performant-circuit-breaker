@@ -88,6 +88,13 @@ final class Gate {
 	private $trials = array();
 
 	/**
+	 * Trial URLs whose one admitted call has already gone out, so a second call in the same window is blocked.
+	 *
+	 * @var array<string, true>
+	 */
+	private $admitted = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Store|null    $store The host store; defaults to the plugin's.
@@ -171,7 +178,8 @@ final class Gate {
 			$this->finish( (string) $url );
 			return $pre;
 		}
-		if ( isset( $this->trials[ (string) $url ] ) ) {
+		if ( isset( $this->trials[ (string) $url ] ) && ! isset( $this->admitted[ (string) $url ] ) ) {
+			$this->admitted[ (string) $url ] = true;
 			return false;
 		}
 		$found = $this->blocked_host( (string) $url );
@@ -195,7 +203,7 @@ final class Gate {
 			return false;
 		}
 		$this->store()->release_lock( $this->trials[ $url ] );
-		unset( $this->trials[ $url ] );
+		unset( $this->trials[ $url ], $this->admitted[ $url ] );
 
 		return true;
 	}
