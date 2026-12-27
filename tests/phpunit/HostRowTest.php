@@ -75,6 +75,14 @@ class HostRowTest extends WP_UnitTestCase {
 		$this->assertFalse( HostRow::from_record( 'api.example.test', $this->failing( 2 ) )['shortened'] );
 	}
 
+	public function test_a_failing_host_in_mode_off_is_watching_not_would_pause() {
+		( new Mode() )->update_timeout( true, 2 );
+		$row = HostRow::from_record( 'api.example.test', $this->failing( 2 ) );
+
+		$this->assertSame( 'watching', $row['status'] );
+		$this->assertFalse( $row['shortened'] );
+	}
+
 	public function test_a_failing_host_that_is_not_chosen_would_be_paused() {
 		( new Mode() )->update( 'chosen', array( 'other.example.test' ) );
 		( new Mode() )->update_timeout( true, 2 );
