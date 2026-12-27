@@ -13,6 +13,8 @@ use Performant\CircuitBreaker\Admin\HostsScreen;
 use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Policy\NeverBlock;
+use Performant\CircuitBreaker\Policy\PluginRules;
+use Performant\CircuitBreaker\Rest\Routes;
 use Performant\CircuitBreaker\State\Store;
 use Performant\CircuitBreaker\Tests\Lab\QueryCounter;
 use WP_UnitTestCase;
@@ -122,6 +124,24 @@ class PluginRulesPanelTest extends WP_UnitTestCase {
 
 		$this->assertMatchesRegularExpression( '#<input[^>]*name="shorten_timeout"[^>]*checked#', $html );
 		$this->assertMatchesRegularExpression( '#<input[^>]*name="shortened_timeout"[^>]*value="5"#', $html );
+	}
+
+	public function test_201_plugins_render_and_a_save_of_only_the_chosen_rule_saves() {
+		for ( $i = 0; $i < 201; $i++ ) {
+			$this->seen( "many{$i}.example.test", sprintf( 'plugin-%03d', $i ) );
+		}
+		$html = $this->page();
+
+		$this->assertSame( 201, substr_count( $html, 'data-plugin="plugin-' ) );
+
+		// The panel's script sends only the choices that are not "No rule", so 201 listed plugins save.
+		$request = new \WP_REST_Request( 'POST', '/' . Routes::NAMESPACE . '/settings' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'plugin_rules' => array( 'plugin-007' => 'never' ) ) ) );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'plugin-007' => 'never' ), ( new PluginRules() )->stored() );
 	}
 
 	public function test_an_editor_gets_no_panel() {

@@ -128,11 +128,17 @@
 		holder.appendChild( notice );
 	}
 
-	/** Saves every plugin's choice; on an error the form keeps the owner's choices. */
+	/**
+	 * Saves the plugins that have a rule. "No rule" is left out: the server replaces the whole list,
+	 * so a missing plugin ends with no rule, and a long list of "No rule" rows cannot hit the 200 limit.
+	 * On an error the form keeps the owner's choices.
+	 */
 	function saveRules( rulesForm, removed ) {
 		const data = { plugin_rules: {} };
 		Array.from( rulesForm.querySelectorAll( 'select' ) ).forEach( ( select ) => {
-			data.plugin_rules[ select.name ] = select.value;
+			if ( select.value !== 'none' ) {
+				data.plugin_rules[ select.name ] = select.value;
+			}
 		} );
 		const submit = rulesForm.querySelector( '[type="submit"]' );
 		submit.disabled = true;
