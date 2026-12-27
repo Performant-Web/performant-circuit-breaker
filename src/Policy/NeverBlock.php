@@ -19,11 +19,34 @@ final class NeverBlock {
 	const MAX_HOSTS = 100;
 
 	/**
-	 * Payment gateway hosts protected by default. Filled by the payment-list issue.
+	 * Payment gateway hosts protected by default, live and sandbox, read from each gateway's own
+	 * documentation (SPEC §9). WooPayments names no API host, so it has no entry.
 	 *
 	 * @var string[]
 	 */
-	const PAYMENT_HOSTS = array();
+	const PAYMENT_HOSTS = array(
+		'api.stripe.com',                   // Stripe (live and sandbox).
+		'api-m.paypal.com',                 // PayPal, live.
+		'api-m.sandbox.paypal.com',         // PayPal, sandbox.
+		'connect.squareup.com',             // Square, production.
+		'connect.squareupsandbox.com',      // Square, sandbox.
+		'api.authorize.net',                // Authorize.net, production.
+		'apitest.authorize.net',            // Authorize.net, sandbox.
+		'pay-api.amazon.com',               // Amazon Pay, US.
+		'pay-api.amazon.eu',                // Amazon Pay, EU and UK.
+		'pay-api.amazon.jp',                // Amazon Pay, JP.
+		'api.klarna.com',                   // Klarna, Europe.
+		'api-na.klarna.com',                // Klarna, North America.
+		'api-oc.klarna.com',                // Klarna, Oceania.
+		'api.playground.klarna.com',        // Klarna playground, Europe.
+		'api-na.playground.klarna.com',     // Klarna playground, North America.
+		'api-oc.playground.klarna.com',     // Klarna playground, Oceania.
+		'api.mollie.com',                   // Mollie (the key decides test or live).
+		'api.braintreegateway.com',         // Braintree, production.
+		'payments.braintree-api.com',       // Braintree, production.
+		'api.sandbox.braintreegateway.com', // Braintree, sandbox.
+		'payments.sandbox.braintree-api.com', // Braintree, sandbox.
+	);
 
 	/**
 	 * The owner's data for this request, read on first need.

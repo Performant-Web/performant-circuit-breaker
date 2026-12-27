@@ -45,6 +45,10 @@ Circuit Breaker starts with your other plugins, so calls they make while loading
 
 Press "Remove" in the Early loader section, or delete `wp-content/mu-plugins/performant-circuit-breaker-loader.php` with your file manager or FTP. Nothing else depends on it.
 
+= Which hosts are never blocked? =
+
+Four groups are never blocked: your own site's address, WordPress.org (and its subdomains), the hosts on your own never-block list, and the API hosts (live and sandbox) of the payment gateways Stripe, PayPal, Square, Authorize.net, Amazon Pay, Klarna, Mollie and Braintree. Each name is listed as its documentation gives it, and subdomains are included. WooPayments publishes no API host, so it has no entry. A developer can add hosts with the `perfbreaker_protected_hosts` filter.
+
 = How do I ask for help? =
 
 Open Tools → Circuit Breaker, press Copy diagnostics and paste the text into your support topic.
