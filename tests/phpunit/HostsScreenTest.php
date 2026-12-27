@@ -172,12 +172,16 @@ class HostsScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_payment_hosts_show_a_line_when_empty_and_a_ticked_box_each_otherwise() {
-		$this->assertStringContainsString( 'No payment hosts are listed yet.', $this->page() );
+		$none  = static fn() => array();
+		add_filter( 'perfbreaker_protected_hosts', $none );
+		$empty = $this->page();
+		remove_filter( 'perfbreaker_protected_hosts', $none );
+		$this->assertStringContainsString( 'No payment hosts are listed yet.', $empty );
 
-		$add  = static fn( $hosts ) => array_merge( $hosts, array( 'pay.example.test' ) );
-		add_filter( 'perfbreaker_protected_hosts', $add );
+		$one  = static fn() => array( 'pay.example.test' );
+		add_filter( 'perfbreaker_protected_hosts', $one );
 		$html = $this->page();
-		remove_filter( 'perfbreaker_protected_hosts', $add );
+		remove_filter( 'perfbreaker_protected_hosts', $one );
 
 		$this->assertStringNotContainsString( 'No payment hosts are listed yet.', $html );
 		$this->assertSame( 1, preg_match_all( '#<input type="checkbox" name="protected" value="pay\.example\.test" checked=\'checked\'#', $html ) );

@@ -231,19 +231,19 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 | Shortened timeout, v0.2 (F13) | off; 2 seconds once a host has 2 failures in the window; allowed 1 to 10 seconds | 2 s is the figure the closest competitor uses (§4); "2 failures" is half way to a trip. Proposed, not measured; `perfbreaker_thresholds` gains `lowered_timeout` and `lower_after` |
 | Plugin rules, v0.2 (F14) | none: every plugin "No rule" | A fresh install changes nothing (§6 rule 1) |
 
-**Payment hosts never blocked by default.** The shipped list covers the gateways below. Host names are written from each gateway's own documentation and **not yet re-read: the sources must be fetched and the list checked before v0.1 ships** (open question 1).
+**Payment hosts never blocked by default.** The shipped list (`NeverBlock::PAYMENT_HOSTS`) covers the gateways below, read from each gateway's own documentation on the date shown. Matching includes subdomains, so each host is listed as written.
 
-| Gateway | Where its API host is documented (to read) |
-| --- | --- |
-| WooPayments | woocommerce.com/document/woopayments/ |
-| Stripe | docs.stripe.com/api |
-| PayPal | developer.paypal.com/api/rest/ |
-| Square | developer.squareup.com/docs |
-| Authorize.net | developer.authorize.net/api/reference/ |
-| Amazon Pay | developer.amazon.com/docs/amazon-pay/ |
-| Klarna | docs.klarna.com |
-| Mollie | docs.mollie.com |
-| Braintree | developer.paypal.com/braintree/docs |
+| Gateway | Hosts (live and sandbox) | Where documented | Read on |
+| --- | --- | --- | --- |
+| WooPayments | none | woocommerce.com/document/woopayments/ | not read: the documentation names no server API host |
+| Stripe | `api.stripe.com` (live and sandbox; the key decides) | docs.stripe.com/api, "Base URL" | 2026-12-27 |
+| PayPal | `api-m.paypal.com`; sandbox `api-m.sandbox.paypal.com` | developer.paypal.com/api/rest/ | 2026-12-27 |
+| Square | `connect.squareup.com`; sandbox `connect.squareupsandbox.com` | developer.squareup.com/docs | 2026-12-27 |
+| Authorize.net | `api.authorize.net`; sandbox `apitest.authorize.net` | developer.authorize.net/api/reference/ | 2026-12-27 |
+| Amazon Pay | `pay-api.amazon.com` (US), `pay-api.amazon.eu` (EU/UK), `pay-api.amazon.jp` (JP); sandbox shares the host | developer.amazon.com/docs/amazon-pay/ | 2026-12-27 |
+| Klarna | `api.klarna.com`, `api-na.klarna.com`, `api-oc.klarna.com`; playground `api.playground.klarna.com`, `api-na.playground.klarna.com`, `api-oc.playground.klarna.com` | docs.klarna.com/api-reference/api-urls | 2026-12-27 |
+| Mollie | `api.mollie.com` (the key decides test or live) | docs.mollie.com | 2026-12-27 |
+| Braintree | `api.braintreegateway.com`, `payments.braintree-api.com`; sandbox `api.sandbox.braintreegateway.com`, `payments.sandbox.braintree-api.com` | developer.paypal.com/braintree/docs | 2026-12-27 |
 
 The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 
@@ -349,7 +349,7 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 
 ## 15. Open questions
 
-1. Payment hosts: fetch each gateway's documentation (the table in §9) and write the exact host names, live and sandbox, with the date read. Developer, before v0.1 ships.
+1. Payment hosts. **Answered 2026-12-27 for eight of nine gateways** (the hosts are in §9). **Still open for WooPayments only:** its documentation names no server API host, so none is listed. Developer.
 2. **Answered:** a test (`GateTest::test_cron_spawn_and_rest_loopback_reach_the_lab_when_the_home_host_is_open`, `RecoveryTest`) proves that, with the site's own host's record open in mode `all`, WP-Cron's spawn and the REST loopback each reach `pre_http_request` and pass as the site's own address, and that a filter on `http_request_args` at priority 999 cannot lengthen a trial: the Gate sets the timeout at `PHP_INT_MAX`. The site's own address is protected twice, by the Gate's early return and by `NeverBlock::reason()`; the test fails when both are removed.
 3. Resolved in #22: `Caller\Resolver` runs only when a call fails or a host is seen for the first time, so a call to a known healthy host walks no stack and writes nothing. The §10 gate is met by that rule; the stack walk itself has not been timed. Developer.
 4. **Answered:** `DefaultsTest` drills a dead host, a flaky host at 5 s and at 1 s intervals, a slow trickle and a 4xx storm with the defaults; only the dead host trips. The defaults stay "proposed, not measured" for real traffic.
@@ -366,4 +366,4 @@ All read 2026-12-24 unless stated. Details in factory `research/performant-circu
 - https://deliciousbrains.com/api-bottlenecks-in-wordpress/
 - Core tickets https://core.trac.wordpress.org/ticket/27776 and https://core.trac.wordpress.org/ticket/63547
 - Core hooks `pre_http_request` and `http_api_debug`, and the constants `WP_HTTP_BLOCK_EXTERNAL`, `WP_ACCESSIBLE_HOSTS`: developer.wordpress.org (not re-read for this draft; open question 2).
-- The payment gateway host list: **not read in this draft** (the page fetch was blocked); see §9 and open question 1.
+- The payment gateway hosts (§9), read 2026-12-27: docs.stripe.com/api; developer.paypal.com/api/rest/requests/ and /api/make-api-requests; developer.squareup.com/docs/build-basics/using-rest-api and /docs/testing/sandbox; developer.authorize.net/api/reference/features/credit_card_tutorial.html; developer.amazon.com/docs/amazon-pay-checkout/v1-check-api-version.html and /amazon-pay-api-v2/introduction; docs.klarna.com/api-reference/api-urls; docs.mollie.com/reference/list-all-methods.md and /reference/postman-collection; developer.paypal.com/braintree/docs/reference/general/braintree-ip-addresses/. WooPayments: not read, no API host named.
