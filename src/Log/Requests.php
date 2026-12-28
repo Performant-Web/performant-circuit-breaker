@@ -108,7 +108,7 @@ final class Requests {
 			}
 			// Ids from one multi-row INSERT may not be consecutive (innodb_autoinc_lock_mode 2 with concurrent inserts); a gap can only prune fewer rows, never more.
 			$last = $first + count( $table_rows ) - 1;
-			$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE recorded_at < %s OR id <= %d", $cutoff, $last - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE recorded_at < %s OR id <= %d', $table, $cutoff, $last - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
 		}
 		$wpdb->suppress_errors( $suppress );
 	}
@@ -127,7 +127,8 @@ final class Requests {
 			$duration = null === $row['duration_ms'] ? 'NULL' : (string) (int) $row['duration_ms'];
 			$values[] = $wpdb->prepare( "(%s, %s, %s, {$duration}, %s)", $row['recorded_at'], $row['host'], $row['plugin'], $row['result'] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $duration is a cast integer or NULL.
 		}
-		$done = $wpdb->query( "INSERT INTO `{$table}` (recorded_at, host, plugin, duration_ms, result) VALUES " . implode( ', ', $values ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; each row is prepared.
+		$head = $wpdb->prepare( 'INSERT INTO %i (recorded_at, host, plugin, duration_ms, result) VALUES ', $table ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The rows are appended below, each already prepared.
+		$done = $wpdb->query( $head . implode( ', ', $values ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our own table; each row is prepared.
 		return false === $done ? null : (int) $wpdb->insert_id;
 	}
 
@@ -149,8 +150,8 @@ final class Requests {
 		}
 
 		$suppress = $wpdb->suppress_errors( true );
-		$rows     = $wpdb->get_results( $wpdb->prepare( "SELECT id, recorded_at, host, plugin, duration_ms, result FROM `{$table}` ORDER BY id DESC LIMIT %d OFFSET %d", $per_page, $offset ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table.
-		$total    = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table.
+		$rows     = $wpdb->get_results( $wpdb->prepare( 'SELECT id, recorded_at, host, plugin, duration_ms, result FROM %i ORDER BY id DESC LIMIT %d OFFSET %d', $table, $per_page, $offset ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
+		$total    = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
 		$failed   = ! is_array( $rows ) || null === $total;
 		$wpdb->suppress_errors( $suppress );
 		if ( $failed ) {

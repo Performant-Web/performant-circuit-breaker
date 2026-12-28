@@ -131,7 +131,7 @@ final class Trips {
 		if ( $last_id && ! $failed ) {
 			$cutoff = gmdate( 'Y-m-d H:i:s', (int) call_user_func( $this->now ) - $limits['days'] * DAY_IN_SECONDS );
 			foreach ( $last_id as $table => $id ) {
-				$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE recorded_at < %s OR id <= %d", $cutoff, $id - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table name.
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE recorded_at < %s OR id <= %d', $table, $cutoff, $id - $limits['rows'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
 			}
 		}
 		$wpdb->suppress_errors( $suppress );
@@ -151,10 +151,13 @@ final class Trips {
 		global $wpdb;
 		$table = Lifecycle::table();
 		$limit = max( 1, min( 1000, $limit ) );
-		$where = '' === $host ? '' : $wpdb->prepare( 'WHERE host = %s', $host );
 
 		$suppress = $wpdb->suppress_errors( true );
-		$rows     = $wpdb->get_results( $wpdb->prepare( "SELECT id, recorded_at, host, event, detail, plugin FROM `{$table}` {$where} ORDER BY id DESC LIMIT %d", $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Our own table; $where is prepared.
+		if ( '' === $host ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, recorded_at, host, event, detail, plugin FROM %i ORDER BY id DESC LIMIT %d', $table, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
+		} else {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, recorded_at, host, event, detail, plugin FROM %i WHERE host = %s ORDER BY id DESC LIMIT %d', $table, $host, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table; %i quotes the name.
+		}
 		$wpdb->suppress_errors( $suppress );
 
 		return is_array( $rows ) ? array_map( array( $this, 'typed' ), $rows ) : array();

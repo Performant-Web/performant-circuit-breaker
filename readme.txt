@@ -7,7 +7,7 @@ Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.
+When a service your site calls is slow or down, stop calling it for a while, fail fast, then retry. Watches first; blocks only when you say so.
 
 == Description ==
 
@@ -94,5 +94,6 @@ The same text is offered in Settings → Privacy → Policy Guide. No personal d
 * WP-CLI: `wp circuit-breaker list`, `try`, `reset` and `mode`.
 * Copy diagnostics, on the screen and in Site Health → Info: a text block with no personal data, for support requests.
 * Privacy policy suggestion text.
+* Checked with Plugin Check (all categories) and the WordPress.org readiness check on the release zip; table names in database queries are escaped with %i.
 * "Keep the trip log when the plugin is deleted" (off by default). It also keeps the request log.
 * Reset is refused while a trial call to that host is running, and changes nothing.
