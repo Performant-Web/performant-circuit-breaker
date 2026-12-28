@@ -33,6 +33,6 @@ final class PrivacyText {
 	 * The text, shared with readme.txt's Privacy section.
 	 */
 	public static function text(): string {
-		return __( 'This site uses Performant Circuit Breaker to watch the calls it makes to outside services. It stores the names of those services, how often calls to them failed, the error text with any web address removed, and the name of the plugin that made the call. It stores nothing about visitors or users, sends nothing off this site, and keeps its log of failures for 30 days at most.', 'performant-circuit-breaker' );
+		return __( 'This site uses Performant Circuit Breaker to watch the calls it makes to outside services. For each call it stores the host name, the name of the plugin that made the call, when it was made, how long it took and its result. For a failure it also stores the error text, with any web address removed. It stores nothing about visitors or users and sends nothing off this site. It keeps these records for 30 days and no more than 1,000 rows of each kind, unless a developer changes those limits.', 'performant-circuit-breaker' );
 	}
 }
