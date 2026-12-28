@@ -10,6 +10,7 @@
 namespace Performant\CircuitBreaker\Tests;
 
 use Performant\CircuitBreaker\Admin\PrivacyText;
+use Performant\CircuitBreaker\Log\Trips;
 use WP_Privacy_Policy_Content;
 use WP_UnitTestCase;
 
@@ -52,6 +53,20 @@ class PrivacyTextTest extends WP_UnitTestCase {
 		// The request log keeps every call, not only failures, so the text covers both logs.
 		$this->assertStringContainsString( 'It keeps these records for 30 days and no more than 1,000 rows of each kind', $ours[0]['policy_text'] );
 		$this->assertStringContainsString( 'the name of the plugin that made the call', $ours[0]['policy_text'] );
+	}
+
+	public function test_readme_privacy_section_matches_the_policy_text() {
+		$readme = (string) file_get_contents( PERFBREAKER_DIR . '/readme.txt' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+		$this->assertSame( 1, preg_match( '/^== Privacy ==\n\n([^\n]+)\n\n/m', $readme, $match ) );
+		$this->assertSame( PrivacyText::text(), $match[1] );
+	}
+
+	public function test_retention_in_the_text_matches_the_default_limits() {
+		// Trips::read_limits() is what the trip and request logs prune with, so the text is checked against the same code.
+		$limits = Trips::read_limits();
+		$this->assertSame( 30, $limits['days'] );
+		$this->assertSame( 1000, $limits['rows'] );
+		$this->assertStringContainsString( $limits['days'] . ' days and no more than ' . number_format( $limits['rows'] ) . ' rows of each kind', PrivacyText::text() );
 	}
 
 	public function test_no_exporter_or_eraser_is_registered() {
