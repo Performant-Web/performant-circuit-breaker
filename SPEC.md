@@ -7,7 +7,7 @@
 | Slug | `performant-circuit-breaker` (free on WordPress.org: not confirmed, the plugin URL redirected to search when checked 2026-12-24; recheck before submission) |
 | Status | approved 2026-12-24 |
 | Category | site-health-performance |
-| Last updated | 2026-12-25 (v0.2 F12 added) |
+| Last updated | 2026-12-28 (release gate: readme text, rollback note, both log tables at install) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-circuit-breaker.md` (figures of 2026-12-24) |
 | Prefix | `perfbreaker_` (options, hooks, tables); namespace `Performant\CircuitBreaker`; REST `performant-circuit-breaker/v1`; CLI `wp circuit-breaker` |
@@ -16,7 +16,7 @@
 
 When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.
 
-(128 characters.)
+(156 characters, so over WordPress.org's 150-character limit for the short description: the plugin check warns that readme.txt's short description is truncated. Shortening it changes README.md, readme.txt and the repo About text together; not done in the release-gate PR.)
 
 ## 2. The problem and who has it
 
@@ -254,7 +254,7 @@ The list is a filter (`perfbreaker_protected_hosts`), so a gateway can be added.
 | Per-host state (state, counts, last error text, next trial time, calling plugin) | one option holding all hosts, autoload **yes**, capped at 200 hosts (oldest idle dropped) | none | yes |
 | Trial lock | `wp_cache_add` key `lock_<md5 of host>` in group `perfbreaker` with a persistent object cache, else option `perfbreaker_lock_<md5 of host>` (autoload off), taken with `add_option`; an expired one is taken over by a conditional update; expires in 30 seconds | none | yes |
 | Trip log | custom table via C6, 1,000 rows, 30 days | none | yes, unless "keep data" |
-| Request log (v0.2) | custom table `{prefix}perfbreaker_requests` via C6, same limits as the trip log (`perfbreaker_log_limits`); created by the v0.2 upgrade migration (§14) | none | yes, unless "keep data" |
+| Request log (v0.2) | custom table `{prefix}perfbreaker_requests` via C6, same limits as the trip log (`perfbreaker_log_limits`); created at install, and by the schema upgrade to version 2 (§14) | none | yes, unless "keep data" (kept with the trip log) |
 | Schema version (`perfbreaker_db_version`) | option, autoload yes | set at install | yes, unless "keep data" (kept with the log so a reinstall can migrate it) |
 | "Keep data" (`perfbreaker_keep_data`, `'1'` or absent; the "Keep the trip log when the plugin is deleted" checkbox in the screen's Settings, saved through `POST /settings` `keep_data`) | option, autoload off | off | yes, unless "keep data" |
 | Early-loader file | `mu-plugins/performant-circuit-breaker-loader.php` | not written | yes, if we wrote it |
@@ -341,10 +341,10 @@ Edge cases: a host with a port or upper-case letters; an IP-address host; an IDN
 
 ## 14. Install, upgrade, deactivate, uninstall
 
-- **Install:** creates the log table `{prefix}perfbreaker_log` (verified with `SHOW TABLES`; failure shows on our screen and leaves the schema version unchanged so the next admin page load tries again), sets mode "off". No notice and no cron event. Starts watching at once. On a network, network activation installs on each site and a new site gets it when created; a deleted site's table is dropped with it.
+- **Install:** creates the trip log and request log tables, `{prefix}perfbreaker_log` and `{prefix}perfbreaker_requests` (verified with `SHOW TABLES`; failure shows on our screen and leaves the schema version unchanged so the next admin page load tries again), sets mode "off". No notice and no cron event. Starts watching at once. On a network, network activation installs on each site and a new site gets it when created; a deleted site's table is dropped with it.
 - **Upgrade:** versioned, idempotent migrations (`perfbreaker_db_version`), run at activation and on `admin_init` when the stored version is older, tested from every released version.
 - **Deactivate:** stops watching and blocking at once; every blocked host is released (each fires `perfbreaker_transition` with `released`; trial locks are removed); the early-loader file is left in place but does nothing (it loads nothing when the plugin is inactive); data is kept.
-- **Uninstall:** removes options, table and transients, unless "keep data" is ticked; removes the early-loader file when it carries our marker line (once on a network), whether or not "keep data" is ticked.
+- **Uninstall:** removes options, both log tables and transients, unless "keep data" is ticked (which keeps both tables, the schema version and the keep flag; see `docs/ROLLBACK.md`); removes the early-loader file when it carries our marker line (once on a network), whether or not "keep data" is ticked.
 - **v0.2 upgrade:** the F13 setting and the F14 rules need no migration: a missing key means "off" and "no rules". Uninstall is unchanged because both live in an option that uninstall already removes. The request-log table is the only v0.2 migration (§9).
 
 ## 15. Open questions

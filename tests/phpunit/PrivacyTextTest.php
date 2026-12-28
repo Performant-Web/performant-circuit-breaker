@@ -49,7 +49,9 @@ class PrivacyTextTest extends WP_UnitTestCase {
 		);
 		$this->assertCount( 1, $ours );
 		$this->assertSame( '<p>' . PrivacyText::text() . '</p>', $ours[0]['policy_text'] );
-		$this->assertStringContainsString( 'sends nothing off this site, and keeps its log of failures for 30 days at most.', $ours[0]['policy_text'] );
+		// The request log keeps every call, not only failures, so the text covers both logs.
+		$this->assertStringContainsString( 'It keeps these records for 30 days and no more than 1,000 rows of each kind', $ours[0]['policy_text'] );
+		$this->assertStringContainsString( 'the name of the plugin that made the call', $ours[0]['policy_text'] );
 	}
 
 	public function test_no_exporter_or_eraser_is_registered() {
