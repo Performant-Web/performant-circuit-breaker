@@ -187,6 +187,39 @@ class HostsScreenTest extends WP_UnitTestCase {
 		$this->assertSame( 1, preg_match_all( '#<input type="checkbox" name="protected" value="pay\.example\.test" checked=\'checked\'#', $html ) );
 	}
 
+	/**
+	 * The label of the tab the page marks as current.
+	 *
+	 * @param string $html The page.
+	 */
+	private function active_tab( string $html ): string {
+		preg_match( '#<a [^>]*class="nav-tab nav-tab-active"[^>]*>([^<]+)</a>#', $html, $match );
+		return $match[1] ?? '';
+	}
+
+	/**
+	 * The tab a raw `tab` query value selects.
+	 *
+	 * @param mixed $value The value of `$_GET['tab']`.
+	 */
+	private function tab_for( $value ): string {
+		$_GET['tab'] = $value;
+		try {
+			return $this->active_tab( $this->page() );
+		} finally {
+			unset( $_GET['tab'] );
+		}
+	}
+
+	public function test_the_tab_query_is_sanitised_before_it_selects_a_tab() {
+		$this->assertSame( 'Request log', $this->tab_for( 'requests' ) );
+		$this->assertSame( 'Request log', $this->tab_for( 'REQUESTS' ) );
+		$this->assertSame( 'Hosts', $this->tab_for( 'requests/../x' ) );
+		$this->assertSame( 'Hosts', $this->tab_for( '<b>requests</b>' ) );
+		$this->assertSame( 'Hosts', $this->tab_for( 'nope' ) );
+		$this->assertSame( 'Hosts', $this->active_tab( $this->page() ), 'no tab asked for' );
+	}
+
 	public function test_the_keep_data_box_is_unticked_by_default_and_ticked_when_the_option_is_1() {
 		$box = '#<input type="checkbox" id="perfbreaker-keep-data" name="keep_data" value="1" aria-describedby="perfbreaker-keep-data-help"( checked=\'checked\')?> Keep the trip log when the plugin is deleted</label>#';
 
