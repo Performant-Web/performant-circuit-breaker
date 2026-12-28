@@ -1,7 +1,7 @@
 {
 	"name": "performant-circuit-breaker",
 	"private": true,
-	"description": "When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.",
+	"description": "When a service your site calls is slow or down, stop calling it for a while, fail fast, then retry. Watches first; blocks only when you say so.",
 	"license": "GPL-2.0-or-later",
 	"engines": {
 		"node": ">=20"

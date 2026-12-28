@@ -14,9 +14,9 @@
 
 ## 1. One-liner
 
-When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.
+When a service your site calls is slow or down, stop calling it for a while, fail fast, then retry. Watches first; blocks only when you say so.
 
-(156 characters, so over WordPress.org's 150-character limit for the short description: the plugin check warns that readme.txt's short description is truncated. Shortening it changes README.md, readme.txt and the repo About text together; not done in the release-gate PR.)
+(143 characters, within WordPress.org's 150-character limit for the short description. Every copy of this sentence matches it: README.md, readme.txt, composer.json, package.json, the plugin header. The repo About text in `.github/repo-meta.json` is applied by hand at the release gate.)
 
 ## 2. The problem and who has it
 
