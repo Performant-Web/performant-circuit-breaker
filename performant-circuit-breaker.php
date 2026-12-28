@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       Performant Circuit Breaker
- * Description:       When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.
+ * Description:       When a service your site calls is slow or down, stop calling it for a while, fail fast, then retry. Watches first; blocks only when you say so.
  * Version:           0.1.0
  * Requires at least: 6.8
  * Requires PHP:      8.0

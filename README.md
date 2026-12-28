@@ -2,7 +2,7 @@
 
 > **In development.** Not released yet; nothing here is ready to install. Follow progress in the issues.
 
-When a service your site calls is slow or down, stop calling it for a while, fail fast, and try again by itself. Watches first; blocks only when you say so.
+When a service your site calls is slow or down, stop calling it for a while, fail fast, then retry. Watches first; blocks only when you say so.
 
 - What it will do: [SPEC.md](SPEC.md)
 - What's next: [ROADMAP.md](ROADMAP.md)
