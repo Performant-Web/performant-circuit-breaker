@@ -156,8 +156,9 @@ final class HostsScreen {
 	 * The tab asked for: the request log, or the hosts by default.
 	 */
 	private function current_tab(): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only view switch.
-		return isset( $_GET['tab'] ) && self::TAB === $_GET['tab'] ? self::TAB : 'hosts';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A read-only view switch, sanitised below.
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		return self::TAB === $tab ? self::TAB : 'hosts';
 	}
 
 	/**
