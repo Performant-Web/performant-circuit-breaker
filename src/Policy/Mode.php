@@ -118,7 +118,7 @@ final class Mode {
 					'shortened_timeout' => $seconds,
 				)
 			),
-			false
+			true
 		);
 		$this->state = null;
 	}
@@ -172,7 +172,7 @@ final class Mode {
 					'chosen' => $hosts,
 				)
 			),
-			false
+			true
 		);
 		$this->state = null;
 

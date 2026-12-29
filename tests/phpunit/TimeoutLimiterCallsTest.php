@@ -11,6 +11,7 @@ use Performant\CircuitBreaker\Plugin;
 use Performant\CircuitBreaker\Policy\Mode;
 use Performant\CircuitBreaker\Request\Observer;
 use Performant\CircuitBreaker\Request\TimeoutLimiter;
+use Performant\CircuitBreaker\Tests\Lab\QueryCounter;
 use WP_Error;
 
 /**
@@ -154,5 +155,23 @@ class TimeoutLimiterCallsTest extends GateTestCase {
 		$this->lab->script( self::HOST, array( 200 ) );
 		wp_remote_get( 'https://' . self::HOST . '/x', array( 'timeout' => 30 ) );
 		$this->assertSame( array(), $this->store->get( self::HOST )['failures'] );
+	}
+
+	public function test_a_lowered_call_adds_no_queries() {
+		$this->enable();
+		$this->fail_times( 2 );
+		$this->lab->script( self::HOST, array( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ) );
+		wp_load_alloptions( true );
+
+		$seen = array();
+		add_filter( 'query', function ( $q ) use ( &$seen ) { $seen[] = $q; return $q; } );
+		$queries = QueryCounter::count(
+			static function () {
+				wp_remote_get( 'https://' . self::HOST . '/x', array( 'timeout' => 30 ) );
+			}
+		);
+
+		$this->assertSame( 2, $this->lab->last_args( self::HOST )['timeout'] );
+		$this->assertSame( 0, $queries, implode( "\n", $seen ) );
 	}
 }

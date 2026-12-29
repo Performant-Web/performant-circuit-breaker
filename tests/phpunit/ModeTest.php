@@ -125,11 +125,11 @@ class ModeTest extends WP_UnitTestCase {
 		$this->assertSame( 4, $mode->shortened_timeout() );
 	}
 
-	public function test_option_is_not_autoloaded() {
+	public function test_option_is_autoloaded() {
 		$mode = new Mode();
 		$mode->update( 'all' );
 
-		$this->assertArrayNotHasKey( Mode::OPTION, wp_load_alloptions() );
+		$this->assertArrayHasKey( Mode::OPTION, wp_load_alloptions( true ) );
 	}
 
 	public function test_saving_the_mode_keeps_plugin_rules_and_saving_rules_keeps_the_mode() {

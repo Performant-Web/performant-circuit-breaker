@@ -48,7 +48,18 @@ class LifecycleTest extends LifecycleTestCase {
 		Lifecycle::maybe_upgrade();
 
 		$this->assertTrue( $this->table_exists( Lifecycle::requests_table() ) );
-		$this->assertSame( '2', (string) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( (string) Lifecycle::DB_VERSION, (string) get_option( Lifecycle::VERSION_OPTION ) );
+	}
+
+	public function test_the_upgrade_switches_an_existing_mode_option_to_autoload() {
+		Lifecycle::install();
+		update_option( Lifecycle::MODE_OPTION, array( 'mode' => 'all' ), false );
+		update_option( Lifecycle::VERSION_OPTION, 2 );
+
+		Lifecycle::maybe_upgrade();
+
+		$this->assertArrayHasKey( Lifecycle::MODE_OPTION, wp_load_alloptions( true ) );
+		$this->assertSame( 'all', get_option( Lifecycle::MODE_OPTION )['mode'] );
 	}
 
 	public function test_running_activation_twice_changes_nothing() {
@@ -71,7 +82,7 @@ class LifecycleTest extends LifecycleTestCase {
 		$this->assertSame( array( 'mode' => 'all' ), get_option( 'perfbreaker_mode' ) );
 	}
 
-	public function test_activation_stores_hosts_autoloaded_and_mode_off_not_autoloaded() {
+	public function test_activation_stores_hosts_and_mode_autoloaded() {
 		Lifecycle::activate( false );
 
 		$this->assertSame( array(), get_option( 'perfbreaker_hosts' ) );
@@ -83,7 +94,7 @@ class LifecycleTest extends LifecycleTestCase {
 			),
 			get_option( 'perfbreaker_mode' )
 		);
-		$this->assertContains( $this->autoload_of( 'perfbreaker_mode' ), array( 'off', 'no' ) );
+		$this->assertContains( $this->autoload_of( 'perfbreaker_mode' ), array( 'on', 'yes' ) );
 	}
 
 	public function test_activation_schedules_no_cron_event() {

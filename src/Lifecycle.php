@@ -19,7 +19,7 @@ final class Lifecycle {
 
 	const TABLE          = 'perfbreaker_log';
 	const REQUESTS_TABLE = 'perfbreaker_requests';
-	const DB_VERSION     = 2;
+	const DB_VERSION     = 3;
 	const VERSION_OPTION = 'perfbreaker_db_version';
 	const KEEP_OPTION    = 'perfbreaker_keep_data';
 	const MODE_OPTION    = 'perfbreaker_mode';
@@ -106,8 +106,10 @@ final class Lifecycle {
 				'chosen' => array(),
 			),
 			'',
-			false
+			true
 		);
+		// Existing installs saved it with autoload off; the limiter reads it on every outside call (0 queries).
+		wp_set_option_autoload_values( array( self::MODE_OPTION => true ) );
 
 		self::create_table();
 		self::create_requests_table();

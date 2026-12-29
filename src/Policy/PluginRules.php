@@ -123,7 +123,7 @@ final class PluginRules {
 		} else {
 			$raw[ self::KEY ] = $clean;
 		}
-		update_option( Mode::OPTION, $raw, false );
+		update_option( Mode::OPTION, $raw, true );
 		$this->rules = null;
 
 		return true;
