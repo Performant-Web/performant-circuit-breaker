@@ -1,4 +1,5 @@
 === Performant Circuit Breaker ===
+Contributors: performantweb
 Tags: circuit breaker, http requests, timeout, external requests, performance
 Requires at least: 6.8
 Tested up to: 7.2
