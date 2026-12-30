@@ -118,7 +118,9 @@ How these were chosen: from the error texts in §3 and the competitors' tags. No
 - Calls not made through the WordPress HTTP API: raw cURL, SDKs with their own client, `file_get_contents`, calls from the browser. The plugin cannot see them; the screen says so (F9).
 - Per-page request caps or page-time limits: they are not failure memory.
 - Fake responses: a blocked call returns an error, never invented data.
-- Rules per calling plugin, alerts to chat apps or email, shared state across servers: later and not in the free spec.
+- Alerts (email or chat when a host trips): not in free. A Pro candidate, built in the Pro repo; free sends no email and makes no outside call (§6 rule 6, §13). Decided 2026-12-30 (issue #125).
+- Shared state across servers: not in free. A Pro candidate. Servers that share one database already share the state (§9); only setups with separate databases need more. Decided 2026-12-30 (issue #125).
+- Network-wide state on multisite (one host's trip applying to every site): not in free. State stays per site (§11). Revisit after feedback from the first users. Decided 2026-12-30 (issue #125).
 - DNS or TLS problems outside PHP.
 
 ## 8. User flows and acceptance criteria
@@ -306,7 +308,7 @@ State is an option, not a transient or object-cache entry, so it survives withou
 - Versions: `research/PRODUCTION_PROFILE.md` floors and matrix.
 - Runs alongside: HTTP Requests Manager, ReqLock, NetShield and BlackSwan also use `pre_http_request`; the screen warns when one is active, since two blockers can hide each other's results. Other plugins that return their own `pre_http_request` answer earlier win; we see only calls that reach our priority.
 - Caching and security plugins: no page output, so no conflict expected.
-- Multisite: per-site state and settings, each site's own screen; network-wide state is not in v0.1. Network activation creates the log table per site (STANDARDS §5.5).
+- Multisite: per-site state and settings, each site's own screen; network-wide state is not in free (§7, decided 2026-12-30). Network activation creates the log table per site (STANDARDS §5.5).
 - Block editor, shortcodes, widgets: none used.
 - WooCommerce: no dependency; HPOS and block checkout declared compatible (no order data touched). The payment list in §9 protects checkout.
 
