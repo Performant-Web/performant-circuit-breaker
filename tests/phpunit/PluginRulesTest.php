@@ -63,7 +63,7 @@ class PluginRulesTest extends GateTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function newest_logged_row(): array {
-		$buffer = ( new ReflectionProperty( Requests::class, 'buffer' ) )->getValue( Plugin::requests() );
+		$buffer = perfbreaker_accessible( new ReflectionProperty( Requests::class, 'buffer' ) )->getValue( Plugin::requests() );
 		return end( $buffer );
 	}
 
