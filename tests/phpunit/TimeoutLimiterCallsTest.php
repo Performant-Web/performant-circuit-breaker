@@ -142,9 +142,8 @@ class TimeoutLimiterCallsTest extends GateTestCase {
 		$this->assertCount( 3, $record['failures'] );
 		$this->assertStringEndsWith( '(shortened timeout: 2 s)', $record['last_error'] );
 
-		$buffer = new \ReflectionProperty( Plugin::requests(), 'buffer' );
-		$buffer->setAccessible( true );
-		$rows = $buffer->getValue( Plugin::requests() );
+		$buffer = perfbreaker_accessible( new \ReflectionProperty( Plugin::requests(), 'buffer' ) );
+		$rows   = $buffer->getValue( Plugin::requests() );
 		$this->assertSame( 'timeout_shortened', end( $rows )['result'] );
 	}
 
